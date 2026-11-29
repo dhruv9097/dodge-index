@@ -4,10 +4,11 @@ Reference labels were produced by Claude (claude-opus-5-5), not by a human, foll
 labels/CODEBOOK.md. Labelling was split into 5 independent runs. Every run also labelled the
 same 10 calibration items, which gives a consistency estimate (Fleiss' kappa across 5 runs).
 
-    python -m dodge.reference   -> labels/reference.jsonl
+    python -m dodge.reference [v2]   -> labels/reference/<version>/merged.jsonl
 """
 
 import json
+import sys
 from collections import Counter
 from itertools import combinations
 
@@ -16,7 +17,7 @@ from dodge.label import LABELS, read_jsonl
 from dodge.sample import SAMPLE
 
 REF_DIR = SAMPLE.parent / "reference"
-OUT = SAMPLE.parent / "reference.jsonl"
+LATEST = "v2"
 
 
 def fleiss_kappa(ratings: list[list[str]], categories: list[str]) -> float:
@@ -32,8 +33,12 @@ def fleiss_kappa(ratings: list[list[str]], categories: list[str]) -> float:
     return 1.0 if P_e == 1 else (P_bar - P_e) / (1 - P_e)
 
 
-def main() -> None:
-    runs = {p.stem: {r["id"]: r for r in read_jsonl(p)} for p in sorted(REF_DIR.glob("out_*.jsonl"))}
+def main(version: str = LATEST) -> None:
+    vdir = REF_DIR / version
+    OUT = vdir / "merged.jsonl"
+    runs = {p.stem: {r["id"]: r for r in read_jsonl(p)} for p in sorted(vdir.glob("out_*.jsonl"))}
+    if not runs:
+        raise SystemExit(f"no out_*.jsonl files in {vdir}")
     calib = json.loads((REF_DIR / "calibration_ids.json").read_text())
     split = {r["id"]: r["split"] for r in read_jsonl(SAMPLE)}
 
@@ -65,7 +70,8 @@ def main() -> None:
                 merged[i] = r
     for i, r in zip(calib, ratings):
         top = max(Counter(r).items(), key=lambda kv: (kv[1], -LABELS.index(kv[0])))[0]
-        merged[i] = {"id": i, "label": top, "parts": "", "note": f"calibration majority {dict(Counter(r))}",
+        parts = next(run[i].get("parts", "") for run in runs.values() if run[i]["label"] == top)
+        merged[i] = {"id": i, "label": top, "parts": parts, "note": f"calibration majority {dict(Counter(r))}",
                      "confidence": "high" if len(set(r)) == 1 else "medium", "labeler": "claude-opus-5-5"}
 
     with OUT.open("w") as f:
@@ -82,4 +88,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    main(*sys.argv[1:2])
