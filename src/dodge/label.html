@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dodge Index labeller</title>
+<style>
+  :root {
+    --bg: #f6f5f1; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6a65; --line: #e2e0d8;
+    --accent: #2f5d50; --mark-bg: #e8efe9; --mark-ink: #2f5d50;
+    --full: #2f7d4f; --partial: #b07d1a; --deflect: #b4562f; --dodge: #9c2f3f; --unreadable: #6b6a65;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161614; --panel: #1f1f1c; --ink: #ecebe6; --muted: #9a998f; --line: #34332e;
+      --accent: #8cc2ad; --mark-bg: #24332d; --mark-ink: #9fd3bf;
+      --full: #6cc28f; --partial: #e0b252; --deflect: #e48a62; --dodge: #e07383; --unreadable: #9a998f;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { position: sticky; top: 0; z-index: 2; background: var(--bg); border-bottom: 1px solid var(--line);
+           padding: 10px 20px; display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+  header b { font-weight: 650; }
+  .bar { flex: 1; min-width: 160px; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--accent); width: 0; transition: width .2s; }
+  .muted { color: var(--muted); }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; padding: 20px;
+         max-width: 1400px; margin: 0 auto; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; }
+  .meta { font-size: 13px; color: var(--muted); margin-bottom: 12px; }
+  .meta a { color: var(--accent); }
+  h2 { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; }
+  .text { white-space: pre-wrap; word-wrap: break-word; }
+  .text .part { background: var(--mark-bg); color: var(--mark-ink); font-weight: 650; border-radius: 4px; padding: 0 3px; }
+  .text .tbl { font: 12.5px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); }
+  .q { margin-bottom: 14px; }
+  .a { max-height: none; }
+  aside { position: sticky; top: 64px; align-self: start; display: flex; flex-direction: column; gap: 12px; }
+  .btn { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; cursor: pointer;
+         background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 8px;
+         padding: 9px 12px; font: inherit; }
+  .btn:hover { border-color: var(--muted); }
+  .btn kbd { font: 12px ui-monospace, monospace; border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; color: var(--muted); }
+  .btn .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+  .btn.on { border-width: 2px; padding: 8px 11px; }
+  .btn small { display: block; color: var(--muted); font-size: 12px; line-height: 1.35; }
+  textarea { width: 100%; min-height: 54px; resize: vertical; font: inherit; font-size: 13px;
+             background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+  .nav { display: flex; gap: 8px; }
+  .nav button { flex: 1; cursor: pointer; background: var(--panel); color: var(--ink); border: 1px solid var(--line);
+                border-radius: 8px; padding: 7px; font: inherit; font-size: 13px; }
+  .hint { font-size: 12px; color: var(--muted); line-height: 1.5; }
+  .tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 10px; border: 1px solid var(--line); }
+  .saved { color: var(--accent); font-size: 13px; min-height: 1.2em; }
+</style>
+</head>
+<body>
+<header>
+  <b>Dodge Index</b><span id="mode" class="tag"></span>
+  <span id="count" class="muted"></span>
+  <div class="bar"><i id="bar"></i></div>
+  <span id="devcount" class="muted"></span>
+</header>
+<main>
+  <section>
+    <div class="panel">
+      <div class="meta" id="meta"></div>
+      <div class="q"><h2>Question</h2><div class="text" id="q"></div></div>
+      <div class="a"><h2>Answer</h2><div class="text" id="a"></div></div>
+    </div>
+  </section>
+  <aside>
+    <div id="buttons" style="display:flex;flex-direction:column;gap:6px"></div>
+    <textarea id="note" placeholder="Note (n to focus): annex-missing, less-detail, torn:partial…"></textarea>
+    <div class="saved" id="saved"></div>
+    <div class="nav">
+      <button id="prev">← Prev</button>
+      <button id="skip">Next unlabelled</button>
+      <button id="next">Next →</button>
+    </div>
+    <div class="hint">
+      Ask, for each part (a), (b), …: <i>did it give the specific thing asked for?</i><br>
+      All parts → full · some → partial · none + reason → deflect · none, no reason → dodge.<br>
+      Yes/No counts. Torn? Pick the more generous label and note it. Full rules: labels/CODEBOOK.md
+    </div>
+  </aside>
+</main>
+<script>
+const DESC = {
+  full: "Every part gets the specific thing asked",
+  partial: "Some parts answered, at least one not",
+  deflect: "No part answered, a reason is given",
+  dodge: "No part answered, no reason, talks around it",
+  unreadable: "Garbled or missing text",
+};
+let S, idx = 0, item, shownAt = Date.now();
+const $ = id => document.getElementById(id);
+
+function esc(s) { return s.replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+function fmt(t) {
+  if (!t) return '<span class="muted">(empty)</span>';
+  return t.split("\n").map(line => {
+    let l = esc(line.replace(/^\s*#+\s*/, "").replace(/^\s*-\s+/, ""));
+    if (/^\s*\|/.test(line)) return `<span class="tbl">${l}</span>`;
+    return l.replace(/\((?:[a-hA-H]|i{1,3}|iv|v|vi{0,3})\)/g, m => `<span class="part">${m}</span>`);
+  }).join("\n").replace(/\n{3,}/g, "\n\n");
+}
+
+async function load() {
+  S = await (await fetch("/api/state")).json();
+  $("mode").textContent = S.mode === "relabel" ? "blind re-label" : "gold set";
+  const b = $("buttons");
+  S.labels.forEach((lab, i) => {
+    const el = document.createElement("button");
+    el.className = "btn"; el.dataset.label = lab;
+    el.innerHTML = `<span class="dot" style="background:var(--${lab})"></span>
+      <span style="flex:1"><b>${lab}</b><small>${DESC[lab]}</small></span><kbd>${i + 1}</kbd>`;
+    el.onclick = () => label(lab);
+    b.appendChild(el);
+  });
+  idx = firstUnlabelled(0);
+  show();
+}
+
+function firstUnlabelled(from) {
+  for (let k = 0; k < S.items.length; k++) {
+    const j = (from + k) % S.items.length;
+    if (!S.done[S.items[j].id]) return j;
+  }
+  return from;
+}
+
+async function show() {
+  item = await (await fetch(`/api/item/${idx}`)).json();
+  const prev = S.done[item.id];
+  $("meta").innerHTML = [
+    `<b>${idx + 1}/${S.items.length}</b>`, esc(item.id), esc(item.ministry || ""),
+    esc(item.type || ""), esc(item.date || ""),
+    esc((item.members || []).slice(0, 3).join(", ")),
+    item.pdf_url ? `<a href="${esc(item.pdf_url)}" target="_blank" rel="noopener">PDF ↗</a>` : "",
+    `<span class="tag">${item.split}</span>`,
+  ].filter(Boolean).join(" · ");
+  $("q").innerHTML = fmt(item.question_text);
+  $("a").innerHTML = fmt(item.answer_text);
+  $("note").value = prev ? prev.note : "";
+  document.querySelectorAll(".btn").forEach(el => {
+    const on = prev && prev.label === el.dataset.label;
+    el.classList.toggle("on", !!on);
+    el.style.borderColor = on ? `var(--${el.dataset.label})` : "";
+  });
+  $("saved").textContent = prev ? `Labelled: ${prev.label}` : "";
+  progress();
+  shownAt = Date.now();
+  window.scrollTo(0, 0);
+}
+
+function progress() {
+  const n = Object.keys(S.done).length, tot = S.items.length;
+  const dev = S.items.filter(x => x.split === "dev");
+  const devDone = dev.filter(x => S.done[x.id]).length;
+  $("count").textContent = `${n}/${tot} labelled`;
+  $("bar").style.width = `${(100 * n / tot).toFixed(1)}%`;
+  $("devcount").textContent = dev.length ? `dev ${devDone}/${dev.length}` : "";
+}
+
+async function label(lab) {
+  const note = $("note").value.trim();
+  const r = await fetch("/api/label", {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({id: item.id, label: lab, note, secs: (Date.now() - shownAt) / 1000}),
+  });
+  if (!r.ok) { $("saved").textContent = "Save failed: " + (await r.text()); return; }
+  S.done[item.id] = {label: lab, note};
+  idx = firstUnlabelled(idx);
+  if (S.done[S.items[idx].id]) { $("saved").textContent = "All done 🎉"; progress(); return; }
+  show();
+}
+
+$("prev").onclick = () => { idx = (idx - 1 + S.items.length) % S.items.length; show(); };
+$("next").onclick = () => { idx = (idx + 1) % S.items.length; show(); };
+$("skip").onclick = () => { idx = firstUnlabelled((idx + 1) % S.items.length); show(); };
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "TEXTAREA") { if (e.key === "Escape") e.target.blur(); return; }
+  const n = parseInt(e.key, 10);
+  if (n >= 1 && n <= S.labels.length) { label(S.labels[n - 1]); e.preventDefault(); }
+  else if (e.key === "ArrowLeft") $("prev").click();
+  else if (e.key === "ArrowRight") $("next").click();
+  else if (e.key === "n") { $("note").focus(); e.preventDefault(); }
+});
+load();
+</script>
+</body>
+</html>
