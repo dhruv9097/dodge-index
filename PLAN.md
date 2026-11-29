@@ -49,12 +49,40 @@ Budget: ₹0. Everything runs on free tiers.
   "redirects but still answers" from "redirects instead of answering".
 
 ### M1: Label scheme and gold set
-- Write a codebook adapted from Rasiah's (2010) evasion levels for Q&A:
-  `full_reply`, `partial_reply`, `deflection` (redirect to States / another body / "being collected"),
-  `non_reply`. Each label gets a definition and three real examples.
-- Build a small local labeling page and label about 500 stratified pairs by hand.
-- Re-label 100 of them a week later to measure self-agreement (Cohen's κ). That figure caps how
-  well any model can do.
+- [x] Codebook v1 (`labels/CODEBOOK.md`): `full` / `partial` / `deflect` / `dodge` / `unreadable`,
+  with decision rules and real worked examples.
+- [x] Stratified gold sample (`python -m dodge.sample`): 500 items, half with a stock phrase,
+  150 dev and 350 held-out test, with weights for re-weighting back to the population.
+- [x] Labelling tool (`python -m dodge.label`, http://localhost:8765) and agreement script
+  (`python -m dodge.agreement`).
+- [x] **Reference labels by Claude (claude-opus-5-5), not a human:** 250 items (all 150 dev + 100 test)
+  in 5 independent runs (`labels/reference.jsonl`, `python -m dodge.reference`).
+  All 5 runs also labelled the same 10 calibration items: Fleiss' κ = **0.81** on the 5 labels,
+  **1.00** on answered vs non-answer, with 8/10 unanimous.
+- [ ] Human spot-check of about 30 reference labels in the labelling tool, so the README can honestly say "validated by a human".
+- [ ] Codebook v2 from the labellers' notes (see below), then re-label the items it affects.
+
+**What the reference labels showed (249 scored items, re-weighted to the population):**
+- 60.5% full, 37.5% partial, 1.9% deflect, 0.1% dodge. Complete non-answers are rare.
+- At the level of individual sub-questions (964 parts): **82.2% answered, 11.9% skipped, 5.9% deflected.**
+- The regex baseline is badly wrong as a non-answer detector: **precision 3.9%**. 122 of the 127 answers
+  it flagged actually answered at least part of the question.
+- **Pivot:** the signal is in *partial* answers, not total dodges. The headline metric should be
+  **part-level answer rate** (share of sub-questions answered), and the M2 labeller must output a verdict per part.
+- Caveat: rules 7 and 9 lean generous, so the partial share is probably an underestimate.
+
+**Gaps the labellers found in codebook v1** (to fix in v2):
+1. "Does not arise" with no preceding "No", or after a "No" to an "if not, reasons" part: count as not answered.
+2. "Data is on the website/dashboard at URL": no rule yet (labellers split between Y and D).
+3. Rule 7 is being stretched: a coarser breakdown is fine, but a *different* quantity or a *missing sub-request*
+   ("details **and reasons**" with no reasons given) should count as not answered.
+4. "Steps taken" answered with a list of schemes: need to say when that counts.
+5. Premise rejected ("there is no such scheme", "the models are accurate"): treat as an answer, like "No".
+6. "Not maintained" when *whether records are kept* is exactly what was asked: that's a direct answer.
+7. One incidental fact buried in boilerplate: does it lift dodge to partial?
+8. Truncated but partly judgeable answers, and a missing question text: unreadable or not?
+9. Vague timing ("shortly") and generic action lines ("appropriate action is taken"): not answered.
+- Data bugs: `LS16-S5-UNSTARRED-2029` has text from a different question in its answer field; some questions have OCR-jumbled part letters.
 
 ### M2: LLM labeler
 - Gemini with JSON-schema output, a prompt containing the codebook, and a rationale with every label.
