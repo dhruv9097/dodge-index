@@ -1,4 +1,4 @@
-# Labelling codebook, v2
+# Labelling codebook, v3
 
 Each item is one Lok Sabha question and the government's answer. You judge it **part by part**,
 and the item label follows from the part verdicts.
@@ -32,6 +32,25 @@ List the parts the MP asked: (a), (b), (c) and so on. For each one, ask:
 
 **The headline metric is the part-level answer rate** (share of `Y`), so the part verdicts matter
 more than the item label.
+
+## Step 3: was the main question answered? (`main`)
+
+This is a separate overall judgment from the parts. Record `main` as `yes` or `no` (leave it empty for unreadable).
+
+> Picture the MP reading this answer. **Did they get the central thing the question was about?**
+
+- **The central thing** is what the question is mainly after. The subject line and the first substantive
+  part usually show it. It is often the part the others depend on ("how many X", "whether the Government
+  will do Y"). Follow-ups such as steps taken, reasons, timelines or state-wise splits are usually not central.
+- `yes` when the core is answered, **even if follow-up parts are skipped**. That item is partial on the
+  parts and `main: yes`.
+- `no` when the core is skipped, deflected or buried in boilerplate, **even if minor parts get answers**.
+- A rejected premise with substance ("there is no such scheme") is `yes`. A deflected core
+  ("State subject", "being collected") is `no`.
+- If the question has two equally central asks, `yes` needs both.
+
+The part-level rate and `main` are meant to disagree sometimes. "Answered the headline but skipped the
+follow-ups" is a pattern worth measuring in itself.
 
 ## Rules
 
@@ -126,6 +145,9 @@ Ministry keeps records of internet shutdowns. "Not maintained by DoT" is `Y`.
 
 ## Changelog
 
+- **v3 (2026-11-29):** added Step 3, the overall `main` judgment, kept alongside the part verdicts. It was
+  prompted by the first human labels, which judged the overall impression and disagreed with the strict
+  part-by-part reading on 8 of 10 items. Part rules are unchanged from v2.
 - **v2 (2026-11-29):** verdicts are now part by part, and the label follows from them mechanically.
   Removed the "pick the generous label" tie-break, which inflated `full`. New or clarified rules:
   "does not arise" (2), premise rejection (3), multi-request parts (5), different vs coarser quantity (6),
