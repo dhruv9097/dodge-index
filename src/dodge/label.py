@@ -70,7 +70,7 @@ class Store:
             "note": str(rec.get("note", ""))[:500],
             "secs": round(float(rec.get("secs", 0)), 1),
             "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
-            "codebook": "v1",
+            "codebook": "v2",
         }
         with self.out.open("a") as f:
             f.write(json.dumps(rec, ensure_ascii=False) + "\n")
