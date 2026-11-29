@@ -54,8 +54,8 @@ def test_item_hides_stratum(server):
 def test_label_roundtrip_latest_wins(server):
     base, tmp = server
     post(base + "/api/label", {"id": "X0", "label": "partial", "secs": 3})
-    post(base + "/api/label", {"id": "X0", "label": "full", "note": "yes/no", "secs": 5})
-    assert get(base + "/api/state")["done"]["X0"] == {"label": "full", "note": "yes/no"}
+    post(base + "/api/label", {"id": "X0", "label": "full", "main": "yes", "note": "yes/no", "secs": 5})
+    assert get(base + "/api/state")["done"]["X0"] == {"label": "full", "main": "yes", "note": "yes/no"}
     lines = (tmp / "gold.jsonl").read_text().splitlines()
     assert len(lines) == 2  # append-only log
     assert L.latest([json.loads(x) for x in lines])["X0"]["label"] == "full"
@@ -72,3 +72,10 @@ def test_page_served(server):
     base, _ = server
     with urllib.request.urlopen(base + "/") as r:
         assert b"Dodge Index" in r.read()
+
+
+def test_bad_main_rejected(server):
+    base, _ = server
+    with pytest.raises(urllib.error.HTTPError) as e:
+        post(base + "/api/label", {"id": "X0", "label": "full", "main": "maybe"})
+    assert e.value.code == 400

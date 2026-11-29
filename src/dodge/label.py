@@ -58,19 +58,23 @@ class Store:
             "mode": "relabel" if self.relabel else "gold",
             "labels": LABELS,
             "items": [{"id": r["id"], "split": r["split"]} for r in self.items],
-            "done": {k: {"label": v["label"], "note": v.get("note", "")} for k, v in self.labels.items()},
+            "done": {k: {"label": v["label"], "main": v.get("main", ""), "note": v.get("note", "")}
+                     for k, v in self.labels.items()},
         }
 
     def save(self, rec: dict) -> None:
         if rec.get("label") not in LABELS:
             raise ValueError("bad label")
+        if rec.get("main", "") not in ("yes", "no", ""):
+            raise ValueError("main must be yes, no or empty")
         rec = {
             "id": str(rec["id"]),
             "label": rec["label"],
+            "main": rec.get("main", ""),
             "note": str(rec.get("note", ""))[:500],
             "secs": round(float(rec.get("secs", 0)), 1),
             "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
-            "codebook": "v2",
+            "codebook": "v3",
         }
         with self.out.open("a") as f:
             f.write(json.dumps(rec, ensure_ascii=False) + "\n")

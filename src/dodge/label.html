@@ -43,7 +43,7 @@
          background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 8px;
          padding: 9px 12px; font: inherit; }
   .btn:hover { border-color: var(--muted); }
-  .btn kbd { font: 12px ui-monospace, monospace; border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; color: var(--muted); }
+  .btn kbd, .nav kbd { font: 12px ui-monospace, monospace; border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; color: var(--muted); }
   .btn .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
   .btn.on { border-width: 2px; padding: 8px 11px; }
   .btn small { display: block; color: var(--muted); font-size: 12px; line-height: 1.35; }
@@ -73,8 +73,16 @@
     </div>
   </section>
   <aside>
+    <div class="panel" style="padding:10px 12px">
+      <div style="font-size:13px;margin-bottom:6px"><b>Main question answered?</b>
+        <span class="muted">Did the MP get the central thing?</span></div>
+      <div class="nav">
+        <button id="main-yes" data-main="yes">Yes <kbd>y</kbd></button>
+        <button id="main-no" data-main="no">No <kbd>n</kbd></button>
+      </div>
+    </div>
     <div id="buttons" style="display:flex;flex-direction:column;gap:6px"></div>
-    <textarea id="note" placeholder="Note (n to focus): annex-missing, less-detail, torn:partial…"></textarea>
+    <textarea id="note" placeholder="Note (/ to focus): annex-missing, less-detail, torn:c:N…"></textarea>
     <div class="saved" id="saved"></div>
     <div class="nav">
       <button id="prev">← Prev</button>
@@ -82,9 +90,10 @@
       <button id="next">Next →</button>
     </div>
     <div class="hint">
-      Ask, for each part (a), (b), …: <i>did it give the specific thing asked for?</i><br>
+      1. Main question: <i>did the MP get the central thing?</i> (y / n)<br>
+      2. For each part (a), (b), …: <i>did it give the specific thing asked for?</i><br>
       All parts → full · some → partial · none + reason → deflect · none, no reason → dodge.<br>
-      Yes/No counts. Torn? Pick the more generous label and note it. Full rules: labels/CODEBOOK.md
+      Yes/No counts. Torn? Note it, e.g. torn:c:N. Full rules: labels/CODEBOOK.md (v3)
     </div>
   </aside>
 </main>
@@ -96,7 +105,7 @@ const DESC = {
   dodge: "No part answered, no reason, talks around it",
   unreadable: "Garbled or missing text",
 };
-let S, idx = 0, item, shownAt = Date.now();
+let S, idx = 0, item, shownAt = Date.now(), main = "";
 const $ = id => document.getElementById(id);
 
 function esc(s) { return s.replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
@@ -146,6 +155,7 @@ async function show() {
   $("q").innerHTML = fmt(item.question_text);
   $("a").innerHTML = fmt(item.answer_text);
   $("note").value = prev ? prev.note : "";
+  setMain(prev && prev.main ? prev.main : "");
   document.querySelectorAll(".btn").forEach(el => {
     const on = prev && prev.label === el.dataset.label;
     el.classList.toggle("on", !!on);
@@ -166,14 +176,28 @@ function progress() {
   $("devcount").textContent = dev.length ? `dev ${devDone}/${dev.length}` : "";
 }
 
+function setMain(v) {
+  main = v;
+  for (const id of ["main-yes", "main-no"]) {
+    const el = $(id), on = el.dataset.main === v;
+    el.style.borderColor = on ? "var(--accent)" : "";
+    el.style.borderWidth = on ? "2px" : "";
+    el.style.fontWeight = on ? "650" : "";
+  }
+}
+
 async function label(lab) {
   const note = $("note").value.trim();
+  if (!main && lab !== "unreadable") {
+    $("saved").textContent = "First answer: main question answered? (y / n)";
+    return;
+  }
   const r = await fetch("/api/label", {
     method: "POST", headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({id: item.id, label: lab, note, secs: (Date.now() - shownAt) / 1000}),
+    body: JSON.stringify({id: item.id, label: lab, main, note, secs: (Date.now() - shownAt) / 1000}),
   });
   if (!r.ok) { $("saved").textContent = "Save failed: " + (await r.text()); return; }
-  S.done[item.id] = {label: lab, note};
+  S.done[item.id] = {label: lab, main, note};
   idx = firstUnlabelled(idx);
   if (S.done[S.items[idx].id]) { $("saved").textContent = "All done 🎉"; progress(); return; }
   show();
@@ -188,8 +212,12 @@ document.addEventListener("keydown", e => {
   if (n >= 1 && n <= S.labels.length) { label(S.labels[n - 1]); e.preventDefault(); }
   else if (e.key === "ArrowLeft") $("prev").click();
   else if (e.key === "ArrowRight") $("next").click();
-  else if (e.key === "n") { $("note").focus(); e.preventDefault(); }
+  else if (e.key === "y") setMain("yes");
+  else if (e.key === "n") setMain("no");
+  else if (e.key === "/") { $("note").focus(); e.preventDefault(); }
 });
+$("main-yes").onclick = () => setMain("yes");
+$("main-no").onclick = () => setMain("no");
 load();
 </script>
 </body>
