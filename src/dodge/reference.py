@@ -5,6 +5,7 @@ labels/CODEBOOK.md. Labelling was split into 5 independent runs. Every run also 
 same 10 calibration items, which gives a consistency estimate (Fleiss' kappa across 5 runs).
 
     python -m dodge.reference [v2]   -> labels/reference/<version>/merged.jsonl
+    python -m dodge.reference main   -> labels/reference/v3/merged.jsonl (v2 parts + main flag)
 """
 
 import json
@@ -117,5 +118,58 @@ def print_population(scored: list[dict], weights: dict[str, float]) -> None:
               f"not answered {w_parts['N'] / pt:.1%}, deflected {w_parts['D'] / pt:.1%}")
 
 
+def merge_main() -> None:
+    """Join the v3 main-question flags onto the v2 part verdicts -> labels/reference/v3/merged.jsonl."""
+    runs = {p.stem: {r["id"]: r for r in read_jsonl(p)}
+            for p in sorted((REF_DIR / "v3main").glob("out_*.jsonl"))}
+    if not runs:
+        raise SystemExit("no main-question outputs in labels/reference/v3main")
+    calib = json.loads((REF_DIR / "calibration_ids.json").read_text())
+    ratings = [[run[i]["main"] for run in runs.values()] for i in calib]
+    judged = [r for r in ratings if "" not in r]
+    print(f"main-question runs: {len(runs)}")
+    print(f"Fleiss' kappa on main (calibration, {len(judged)} judgeable): "
+          f"{fleiss_kappa(judged, ['yes', 'no']):.3f}")
+    for i, r in zip(calib, ratings):
+        if len(set(r)) > 1:
+            print(f"  split: {i}  {dict(Counter(r))}")
+
+    main_of: dict[str, dict] = {}
+    for run in runs.values():
+        for i, r in run.items():
+            if i not in calib:
+                main_of[i] = r
+    for i, r in zip(calib, ratings):
+        top = Counter(r).most_common(1)[0][0]
+        src = next(run[i] for run in runs.values() if run[i]["main"] == top)
+        main_of[i] = {**src, "reason": f"calibration majority {dict(Counter(r))}"}
+
+    v2 = {r["id"]: r for r in read_jsonl(REF_DIR / "v2" / "merged.jsonl")}
+    out_dir = REF_DIR / "v3"
+    out_dir.mkdir(exist_ok=True)
+    rows = []
+    for i, r in v2.items():
+        m = main_of[i]
+        rows.append({**r, "main": m["main"], "core": m.get("core", ""), "main_reason": m.get("reason", ""),
+                     "main_confidence": m.get("confidence", ""), "codebook": "v3"})
+    with (out_dir / "merged.jsonl").open("w") as f:
+        for r in rows:
+            f.write(json.dumps(r, ensure_ascii=False) + "\n")
+    print(f"wrote {len(rows)} items -> labels/reference/v3/merged.jsonl")
+
+    weights = {r["id"]: r["weight"] for r in read_jsonl(SAMPLE)}
+    scored = [r for r in rows if r["label"] in SCORED and r["main"] in ("yes", "no")]
+    w_yes = sum(weights[r["id"]] for r in scored if r["main"] == "yes")
+    w_all = sum(weights[r["id"]] for r in scored)
+    print(f"\npopulation estimate: main question answered {w_yes / w_all:.1%}")
+    print("label x main (unweighted counts):")
+    for lab in SCORED:
+        c = Counter(r["main"] for r in scored if r["label"] == lab)
+        print(f"  {lab:>8}: main yes {c['yes']:>3}  no {c['no']:>3}")
+
+
 if __name__ == "__main__":
-    main(*sys.argv[1:2])
+    if sys.argv[1:2] == ["main"]:
+        merge_main()
+    else:
+        main(*sys.argv[1:2])
