@@ -8,6 +8,7 @@ same 10 calibration items, which gives a consistency estimate (Fleiss' kappa acr
 """
 
 import json
+import re
 import sys
 from collections import Counter
 from itertools import combinations
@@ -85,6 +86,35 @@ def main(version: str = LATEST) -> None:
     low = sum(r.get("confidence") == "low" for r in merged.values())
     print(f"  low confidence: {low}")
     print(f"  scored (excl. unreadable): {sum(merged[i]['label'] in SCORED for i in merged)}")
+
+    weights = {r["id"]: r["weight"] for r in read_jsonl(SAMPLE)}
+    scored = [r for r in merged.values() if r["label"] in SCORED]
+    print_population(scored, weights)
+
+
+def parse_parts(parts: str) -> list[str]:
+    """'a:Y b:N c:D' -> ['Y', 'N', 'D']"""
+    return re.findall(r"\b[a-z]{1,5}\s*:\s*([YND])\b", parts or "")
+
+
+def print_population(scored: list[dict], weights: dict[str, float]) -> None:
+    """Label shares and part-level answer rate, re-weighted from the stratified sample."""
+    w_lab, w_tot = Counter(), 0.0
+    w_parts, n_parts = Counter(), 0
+    for r in scored:
+        w = weights[r["id"]]
+        w_lab[r["label"]] += w
+        w_tot += w
+        ps = parse_parts(r.get("parts", ""))
+        n_parts += len(ps)
+        for v in ps:
+            w_parts[v] += w / len(ps)  # each item counts once, split across its parts
+    print("\npopulation estimate (re-weighted):")
+    print("  labels: " + ", ".join(f"{k} {w_lab[k] / w_tot:.1%}" for k in SCORED))
+    pt = sum(w_parts.values())
+    if pt:
+        print(f"  parts ({n_parts} coded): answered {w_parts['Y'] / pt:.1%}, "
+              f"not answered {w_parts['N'] / pt:.1%}, deflected {w_parts['D'] / pt:.1%}")
 
 
 if __name__ == "__main__":

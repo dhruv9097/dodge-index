@@ -22,3 +22,10 @@ def test_fleiss_wikipedia_example():
 def test_fleiss_rejects_uneven():
     with pytest.raises(ValueError):
         fleiss_kappa([["a", "b"], ["a"]], ["a", "b"])
+
+
+def test_parse_parts():
+    from dodge.reference import parse_parts
+    assert parse_parts("a:Y b:N c:D") == ["Y", "N", "D"]
+    assert parse_parts("a : Y  bc:N") == ["Y", "N"]
+    assert parse_parts("") == []
