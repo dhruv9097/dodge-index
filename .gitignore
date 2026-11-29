@@ -1,0 +1,13 @@
+# data is large; it lives on Hugging Face / Kaggle, not in git
+data/raw/
+data/processed/
+*.parquet
+!web/public/data/*.parquet
+.env
+.venv/
+__pycache__/
+.ipynb_checkpoints/
+node_modules/
+.next/
+.DS_Store
+.omc/
