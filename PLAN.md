@@ -75,8 +75,17 @@ Budget: ₹0. Everything runs on free tiers.
   wasn't (e.g. `LS17-S6-UNSTARRED-1427`: gave station counts but not the number of uncovered stations or a timeline).
 - 2 times the human said **dodge** where v2 said partial, i.e. the answer *felt* evasive even though some
   parts got real answers (`LS17-S7-UNSTARRED-3908`, `LS16-S6-UNSTARRED-2486`).
-- So a person judging the overall impression and a strict part-by-part reading measure different things. We need
-  to decide which one the project measures before M2. Ten items is too few to settle it.
+- So a person judging the overall impression and a strict part-by-part reading measure different things.
+
+**Decision: measure both (codebook v3).** The part-level answer rate is the headline, and a separate `main` flag records
+"did the MP get the central thing?" (`labels/reference/v3/merged.jsonl`, `python -m dodge.reference main`).
+- Consistency on `main`: Fleiss' κ **0.73** (lower than the 0.93 for parts, as expected for an overall judgment).
+- Re-weighted: **main question answered in 86.0% of answers, against 75.6% of all sub-questions.**
+- The gap is the finding: 100 of 122 partial items answered the main question and skipped follow-ups
+  (steps taken, reasons, timelines, state-wise splits). Ministers answer the headline and drop the details.
+- Against the human labels, the "basically answered?" match goes from 2/10 (strict labels) to **8/10** (`main`).
+  The remaining two are human "dodge"/"deflect" calls where the reference says the core was answered.
+- [ ] Have Dhruv label 20-30 more items with the v3 tool (main toggle + label) to firm up the human comparison.
 
 **What the reference labels showed (249 scored items, re-weighted to the population):**
 - 60.5% full, 37.5% partial, 1.9% deflect, 0.1% dodge. Complete non-answers are rare.
