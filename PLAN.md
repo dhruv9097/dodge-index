@@ -59,8 +59,24 @@ Budget: ₹0. Everything runs on free tiers.
   in 5 independent runs (`labels/reference.jsonl`, `python -m dodge.reference`).
   All 5 runs also labelled the same 10 calibration items: Fleiss' κ = **0.81** on the 5 labels,
   **1.00** on answered vs non-answer, with 8/10 unanimous.
-- [ ] Human spot-check of about 30 reference labels in the labelling tool, so the README can honestly say "validated by a human".
-- [ ] Codebook v2 from the labellers' notes (see below), then re-label the items it affects.
+- [x] Codebook v2 from the labellers' notes, then **all 250 items re-labelled** under it
+  (`labels/reference/v2/`, with v1 kept in `labels/reference/v1/`).
+- [ ] Human check of the reference labels. **This is now the main open question** (see below).
+
+**v2 results (248 scored items):**
+- Consistency improved: Fleiss' κ **0.93** on the calibration items (0.81 under v1), with 9/10 unanimous.
+- Re-weighted: 44.8% full, 50.9% partial, 1.3% deflect, 3.0% dodge.
+  **Parts: 75.6% answered, 20.9% not answered, 3.5% deflected.** About 1 in 4 sub-questions goes unanswered.
+- v1 → v2: 42 items moved from full to partial and almost none moved the other way. v1's "pick the generous label" rule was hiding unanswered parts.
+- The regex baseline against v2 still does badly: precision 5.6%, recall 58.3%.
+
+**Human check, first 10 items (Dhruv, labelled under codebook v1):** only 2 of 10 agree with v2 (κ 0.00).
+- 5 times the human said **full** where v2 said partial: the main question was answered, but one sub-part
+  wasn't (e.g. `LS17-S6-UNSTARRED-1427`: gave station counts but not the number of uncovered stations or a timeline).
+- 2 times the human said **dodge** where v2 said partial, i.e. the answer *felt* evasive even though some
+  parts got real answers (`LS17-S7-UNSTARRED-3908`, `LS16-S6-UNSTARRED-2486`).
+- So a person judging the overall impression and a strict part-by-part reading measure different things. We need
+  to decide which one the project measures before M2. Ten items is too few to settle it.
 
 **What the reference labels showed (249 scored items, re-weighted to the population):**
 - 60.5% full, 37.5% partial, 1.9% deflect, 0.1% dodge. Complete non-answers are rare.
