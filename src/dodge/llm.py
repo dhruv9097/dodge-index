@@ -6,8 +6,8 @@
 
     python -m dodge.llm keys     (check every GEMINI_API_KEY_n in .env)
 
-Several keys (GEMINI_API_KEY_1, _2, ... in .env) are used round-robin; a key whose daily quota
-runs out is dropped and the run carries on with the rest.
+Several keys (GEMINI_API_KEY_1, _2, ... in .env) run in parallel, one worker each; a key whose
+daily quota runs out stops and the rest carry on.
 
 `--model name@level` turns on thinking, e.g. gemini-3.5-flash-lite@high (outputs go to their own file).
 
@@ -20,11 +20,14 @@ labelling or scoring them needs `--split test --final`.
 """
 
 import argparse
+import itertools
 import json
 import os
+import queue
 import random
 import re
 import sys
+import threading
 import time
 from pathlib import Path
 from typing import Literal
@@ -42,6 +45,7 @@ CODEBOOK = SAMPLE.parent / "CODEBOOK.md"
 LLM_DIR = SAMPLE.parent / "llm"
 REFERENCE = REF_DIR / "v3" / "merged.jsonl"
 RUNS_LOG = LLM_DIR / "runs.jsonl"
+
 # gemini-3.5-flash allows only 20 requests/day on the free tier; Flash-Lite allows far more
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
 
@@ -223,8 +227,7 @@ def call(client, model: str, system: str, item: dict, schema: type[BaseModel],
 
 
 def run(prompt: str, model: str, split: str, limit: int | None, rpm: float) -> None:
-    clients = [make_client(k) for k in load_keys()]
-    live = list(range(len(clients)))  # keys that still have quota today
+    keys = load_keys()
     system = system_prompt(prompt)
     if split == "distill":
         items = distill_items()
@@ -238,37 +241,53 @@ def run(prompt: str, model: str, split: str, limit: int | None, rpm: float) -> N
     n_done = sum(r["id"] in done for r in items)
     print(f"{prompt} / {model} / {split}: {n_done} of {len(items)} done, {len(todo)} to go now")
 
-    print(f"{len(clients)} API key(s), round-robin, {rpm:g} requests/min per key")
-    last, turn = 0.0, 0
-    for k, item in enumerate(todo, 1):
-        v = None
-        while v is None:
-            if not live:
-                raise SystemExit("every key has used up today's quota; rerun after the reset "
-                                 "(midnight Pacific, 1:30 pm IST) to resume.")
-            time.sleep(max(0.0, last + 60.0 / (rpm * len(live)) - time.time()))
-            last = time.time()
-            key = live[turn % len(live)]
-            turn += 1
+    print(f"{len(keys)} API key(s) in parallel, {rpm:g} requests/min per key")
+    # One worker per key, all pulling from one queue: a slow request or a 503 backoff only holds
+    # up its own key. A key that runs out of daily quota hands its item back and stops.
+    todo_q: queue.Queue = queue.Queue()
+    for item in todo:
+        todo_q.put(item)
+    lock, count = threading.Lock(), itertools.count(1)
+    schema = SCHEMAS.get(prompt, Verdict)
+
+    def worker(n: int, client) -> None:
+        last = 0.0
+        while True:
             try:
-                v, usage = call(clients[key], model, system, item, SCHEMAS.get(prompt, Verdict))
+                item = todo_q.get_nowait()
+            except queue.Empty:
+                return
+            time.sleep(max(0.0, last + 60.0 / rpm - time.time()))
+            last = time.time()
+            try:
+                v, usage = call(client, model, system, item, schema)
             except KeyDown as e:
-                live.remove(key)
-                print(f"  key {key + 1}: {e}; {len(live)} key(s) left", file=sys.stderr)
+                todo_q.put(item)
+                print(f"  key {n}: {e}; stopping this key", file=sys.stderr)
+                return
             except Exception as e:  # noqa: BLE001  one bad item shouldn't stop the run; retried next time
-                print(f"[{k}/{len(todo)}] {item['id']} FAILED (key {key + 1}): {str(e)[:200]}",
-                      file=sys.stderr)
-                break
-        if v is None:
-            continue
-        parts = [p.model_dump() for p in v.parts]
-        rec = {"id": item["id"], "label": derive_label([p["verdict"] for p in parts], v.unreadable),
-               "parts": parts_str(parts), "main": v.main, "core": v.core, "main_why": v.main_why,
-               "notes": v.notes, "part_detail": parts, "unreadable": v.unreadable,
-               "model": model, "prompt": prompt, "usage": usage, "ts": time.time()}
-        with path.open("a") as f:
-            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
-        print(f"[{k}/{len(todo)}] {item['id']}: {rec['label']:<10} main {v.main:<3}  {rec['parts']}")
+                print(f"  {item['id']} FAILED (key {n}): {str(e)[:200]}", file=sys.stderr)
+                continue
+            parts = [p.model_dump() for p in v.parts]
+            rec = {"id": item["id"], "label": derive_label([p["verdict"] for p in parts], v.unreadable),
+                   "parts": parts_str(parts), "main": v.main, "core": v.core, "main_why": v.main_why,
+                   "notes": v.notes, "part_detail": parts, "unreadable": v.unreadable,
+                   "model": model, "prompt": prompt, "usage": usage, "ts": time.time()}
+            with lock:
+                with path.open("a") as f:
+                    f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+                print(f"[{next(count)}/{len(todo)}] key {n} {item['id']}: {rec['label']:<10} "
+                      f"main {v.main:<3}  {rec['parts']}")
+
+    threads = [threading.Thread(target=worker, args=(n, make_client(k)), daemon=True)
+               for n, k in enumerate(keys, 1)]
+    for t in threads:
+        t.start()
+    while any(t.is_alive() for t in threads):  # join with a timeout so Ctrl-C still works
+        time.sleep(1)
+    if not todo_q.empty():
+        raise SystemExit(f"every key has used up today's quota ({todo_q.qsize()} items left); rerun "
+                         "after the reset (midnight Pacific, 1:30 pm IST) to resume.")
 
 
 def align_parts(ref: str, llm: str) -> tuple[list[tuple[str, str]], int]:
