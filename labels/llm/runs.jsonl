@@ -1,0 +1,1 @@
+{"prompt": "v1", "model": "gemini-3.5-flash-lite", "split": "dev", "n": 149, "label_acc": 0.7315, "label_kappa": 0.5004, "main_acc": 0.9262, "main_kappa": 0.6063, "part_acc": 0.8591, "part_kappa": 0.5884, "parts_mismatched": 0, "ts": "2026-11-30 12:44"}
