@@ -164,9 +164,18 @@ or spreading over more free models. The Batch API is **not** free in practice: j
   and 0.73 (main) on the calibration items, so the main-question flag is noisy for every labeller.
 
 ### M3: Distill to a small model
-- Fine-tune a small encoder (e.g. DeBERTa-v3-small) on the LLM labels using a free GPU.
-- Compare it with the LLM on the gold set, and compare cost and time per 10K answers.
-- Score all 150K answers.
+- [x] Setup: `dodge.distill` (data, splits, scoring; no torch) and `dodge.student` (training, prediction;
+  GPU), run from `notebooks/m3_kaggle.ipynb` on a free Kaggle T4. Texts for the 6,000 distill + 250 gold
+  items are in `data/distill/texts.jsonl.gz` (7 MB) so the notebook only has to clone the repo.
+  - Model: **ModernBERT-base at 2,048 tokens**. Question + answer is ~650 tokens at the median and ~1,700
+    at p90, so DeBERTa's 512 limit would cut most answers; DeBERTa-v3-small at 512 is kept as a baseline.
+  - Two heads on one encoder: item label (4 classes, inverse-sqrt class weights, since deflect + dodge
+    are ~5%) and `main`. Best epoch picked on a 10% validation slice of the Gemini labels (hash of id),
+    never on gold. Gold dev/test have only ~6 evasive items each, so trust label κ / main κ over per-class F1.
+- [ ] Fine-tune on the Gemini labels (first run on the 2,068 usable labels; rerun when all 6,000 are in).
+- [ ] Compare with Gemini on gold dev (`python -m dodge.distill score --run <name>`), then once on test
+  (`--final`), and compare time per 10K answers.
+- [ ] Score all 150K answers.
 
 ### M4: Analysis
 - Evasiveness rate by ministry, question type, topic and session over time.
