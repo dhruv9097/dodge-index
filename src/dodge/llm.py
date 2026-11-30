@@ -48,6 +48,28 @@ class Verdict(BaseModel):
     notes: list[str]
 
 
+class PartV2(BaseModel):
+    """v2: spell out each request and what was given before the verdict (structured reasoning)."""
+    part: str
+    asks: list[str]
+    given: str
+    depends_on: str
+    why: str
+    verdict: Literal["Y", "N", "D"]
+
+
+class VerdictV2(BaseModel):
+    core: str
+    parts: list[PartV2]
+    unreadable: bool
+    main_why: str
+    main: Literal["yes", "no"]
+    notes: list[str]
+
+
+SCHEMAS: dict[str, type[BaseModel]] = {"v1": Verdict, "v2": VerdictV2}
+
+
 def codebook_text() -> str:
     """The codebook without its changelog (history doesn't help the labeller)."""
     return CODEBOOK.read_text().split("\n## Changelog")[0].strip()
@@ -104,11 +126,12 @@ def load_key() -> str:
     raise SystemExit("put GEMINI_API_KEY=... in .env")
 
 
-def call(client, model: str, system: str, item: dict, tries: int = 8) -> tuple[Verdict, dict]:
+def call(client, model: str, system: str, item: dict, schema: type[BaseModel],
+         tries: int = 8) -> tuple:
     from google.genai import errors, types
 
     config = types.GenerateContentConfig(
-        system_instruction=system, response_mime_type="application/json", response_schema=Verdict)
+        system_instruction=system, response_mime_type="application/json", response_schema=schema)
     wait = 20.0
     for attempt in range(tries):
         try:
@@ -116,7 +139,7 @@ def call(client, model: str, system: str, item: dict, tries: int = 8) -> tuple[V
             u = r.usage_metadata
             usage = {"in": u.prompt_token_count, "out": u.candidates_token_count,
                      "think": getattr(u, "thoughts_token_count", None)}
-            return Verdict.model_validate_json(r.text), usage
+            return schema.model_validate_json(r.text), usage
         except errors.APIError as e:
             msg = str(e)
             if e.code == 429 and "PerDay" in msg:
@@ -155,7 +178,7 @@ def run(prompt: str, model: str, split: str, limit: int | None, rpm: float) -> N
         time.sleep(max(0.0, last + gap - time.time()))
         last = time.time()
         try:
-            v, usage = call(client, model, system, item)
+            v, usage = call(client, model, system, item, SCHEMAS.get(prompt, Verdict))
         except SystemExit:
             raise
         except Exception as e:  # noqa: BLE001  one bad item shouldn't stop the run; retried next time
