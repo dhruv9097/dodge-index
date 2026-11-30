@@ -124,7 +124,8 @@ def call(client, model: str, system: str, item: dict, tries: int = 8) -> tuple[V
             if e.code not in (429, 500, 503, 504) or attempt == tries - 1:
                 raise
             delay = retry_delay(msg, wait)
-            print(f"  {e.code}, waiting {delay:.0f}s", file=sys.stderr)
+            quota = re.search(r"quotaId['\"]?:\s*['\"]([\w-]+)", msg)
+            print(f"  {e.code} {quota.group(1) if quota else ''}, waiting {delay:.0f}s", file=sys.stderr)
             time.sleep(delay)
             wait = min(wait * 2, 300)
         except ValueError as e:  # malformed JSON: retry once or twice, then give up on the item
@@ -136,8 +137,10 @@ def call(client, model: str, system: str, item: dict, tries: int = 8) -> tuple[V
 
 def run(prompt: str, model: str, split: str, limit: int | None, rpm: float) -> None:
     from google import genai
+    from google.genai import types
 
-    client = genai.Client(api_key=load_key())
+    # without a timeout a stuck request can hang the run forever
+    client = genai.Client(api_key=load_key(), http_options=types.HttpOptions(timeout=180_000))
     system = system_prompt(prompt)
     ref = {r["id"] for r in read_jsonl(REFERENCE) if r["split"] == split}
     items = [r for r in read_jsonl(SAMPLE) if r["id"] in ref]
