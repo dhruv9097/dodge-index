@@ -110,9 +110,36 @@ Budget: ₹0. Everything runs on free tiers.
 - Data bugs: `LS16-S5-UNSTARRED-2029` has text from a different question in its answer field; some questions have OCR-jumbled part letters.
 
 ### M2: LLM labeler
-- Gemini with JSON-schema output, a prompt containing the codebook, and a rationale with every label.
-- Score it against the gold set: κ, per-class F1 and a confusion matrix. Log every prompt version and its score.
-- Once it reaches agreement close to the human ceiling, label a stratified sample of about 15K pairs.
+- [x] Gemini labeller (`python -m dodge.llm run|score|compare`) with JSON-schema output, the codebook as
+  system prompt, a rationale per part, and the item label derived in code from the part verdicts.
+  Resumable, append-only outputs in `labels/llm/<prompt>/<model>.jsonl`, scores logged to `labels/llm/runs.jsonl`.
+- [x] Prompt iteration on the 150 dev items only. The 100 test items stay held out (`--final` needed).
+- [x] Bootstrap 95% CIs (resampled by item) and a paired bootstrap for comparing prompts.
+- [ ] Finish v3 + thinking on dev, pick the final setup, then score it once on the test items.
+- [ ] Label a stratified sample for distillation (size set by the free quota, see below).
+
+**Free-tier limits found (Nov 2026):** quotas are per model per day. `gemini-3.5-flash`: **20 requests/day**,
+useless at this scale. `gemini-3.5-flash-lite`: about **500 requests/day**. `gemma-4-31b-it` requests hung.
+So 15K labels would take a month on one model. Options: a smaller distillation set (3-5K, 6-10 days),
+the free Batch API (listed as free for Flash-Lite, untested), or spreading over more free models.
+
+**Results on dev (Flash-Lite, 149 scored items, κ against the Claude reference labels):**
+
+| Prompt | Label κ | Main κ | Parts κ | Parts agreement | What changed |
+|---|---|---|---|---|---|
+| v1 | 0.50 | 0.61 | 0.59 | 85.9% | codebook only |
+| v2 | 0.55 | 0.59 | 0.62 | 85.7% | per part: list the asks, what was given, what it depends on; checklist of common errors |
+| v3 | **0.64** | **0.69** | **0.63** | 86.6% | fixed v2's overcorrection: premise rejection, breakdowns aren't extra asks, State-subject = D |
+
+- v3 vs v1: label κ +0.14, 95% CI [+0.01, +0.27]. The other changes are within noise. With only 19 main-"no"
+  items in dev, main κ has a wide CI ([0.50, 0.84] for v3), so small prompt gains can't be seen on 150 items.
+- v1 was too generous (47 parts N→Y), v2 too strict (44 Y→N). v3 is balanced (30 vs 34), so its
+  **population estimates match the reference closely: 77.0% of parts answered vs 78.1%, dodge 2.9% vs 2.7%.**
+  Per-item κ is moderate, but the aggregate numbers the analysis needs are nearly unbiased.
+- Thinking (`gemini-3.5-flash-lite@high`, about 2,000 thinking tokens per item), first 45 items:
+  parts κ 0.55 → 0.69 (paired CI [+0.03, +0.27]). Main κ is too noisy to read on 45 items.
+- For reference, the Claude reference labels agree with *themselves* at Fleiss' κ 0.93 (labels)
+  and 0.73 (main) on the calibration items, so the main-question flag is noisy for every labeller.
 
 ### M3: Distill to a small model
 - Fine-tune a small encoder (e.g. DeBERTa-v3-small) on the LLM labels using a free GPU.
