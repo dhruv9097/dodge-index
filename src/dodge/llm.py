@@ -4,6 +4,11 @@
     python -m dodge.llm score [--prompt v1] [--model gemini-3.5-flash-lite]
     python -m dodge.llm compare --against v1 --prompt v2   (paired bootstrap of the kappa change)
 
+    python -m dodge.llm keys     (check every GEMINI_API_KEY_n in .env)
+
+Several keys (GEMINI_API_KEY_1, _2, ... in .env) are used round-robin; a key whose daily quota
+runs out is dropped and the run carries on with the rest.
+
 `--model name@level` turns on thinking, e.g. gemini-3.5-flash-lite@high (outputs go to their own file).
 
 Final setup (frozen after dev iteration): prompt v3 with gemini-3.5-flash-lite@high. Training labels:
@@ -137,15 +142,48 @@ def distill_items() -> list[dict]:
     return [rows[i] for i in ids]
 
 
-def load_key() -> str:
+class KeyDown(Exception):
+    """This key can't be used any more today (daily quota spent, or the key is invalid)."""
+
+
+def load_keys() -> list[str]:
+    """Every Gemini key in .env or the environment: GEMINI_API_KEY and GEMINI_API_KEY_1, _2, ..."""
+    pat = re.compile(r"GEMINI_API_KEY(?:_(\d+))?$")
+    found: dict[str, str] = {}
     env = ROOT / ".env"
     if env.exists():
         for line in env.read_text().splitlines():
-            if line.startswith("GEMINI_API_KEY="):
-                return line.split("=", 1)[1].strip()
-    if os.environ.get("GEMINI_API_KEY"):
-        return os.environ["GEMINI_API_KEY"]
-    raise SystemExit("put GEMINI_API_KEY=... in .env")
+            name, sep, val = line.partition("=")
+            if sep and pat.match(name.strip()) and val.strip():
+                found[name.strip()] = val.strip()
+    for name, val in os.environ.items():
+        if pat.match(name) and val.strip():
+            found.setdefault(name, val.strip())
+    order = sorted(found, key=lambda n: int(pat.match(n).group(1) or 0))
+    keys = list(dict.fromkeys(found[n] for n in order))  # same key listed twice -> once
+    if not keys:
+        raise SystemExit("put GEMINI_API_KEY=... (or GEMINI_API_KEY_1=..., _2=...) in .env")
+    return keys
+
+
+def make_client(key: str):
+    from google import genai
+    from google.genai import types
+
+    # without a timeout a stuck request can hang the run forever
+    return genai.Client(api_key=key, http_options=types.HttpOptions(timeout=180_000))
+
+
+def check_keys(model: str) -> None:
+    """Say which keys work, without spending generation quota (a model lookup is free)."""
+    model = model.partition("@")[0]
+    for n, key in enumerate(load_keys(), 1):
+        try:
+            client = make_client(key)
+            client.models.get(model=model)
+            print(f"key {n}: ok")
+        except Exception as e:  # noqa: BLE001
+            print(f"key {n}: FAILED {str(e)[:150]}")
 
 
 def call(client, model: str, system: str, item: dict, schema: type[BaseModel],
@@ -167,7 +205,9 @@ def call(client, model: str, system: str, item: dict, schema: type[BaseModel],
         except errors.APIError as e:
             msg = str(e)
             if e.code == 429 and "PerDay" in msg:
-                raise SystemExit(f"daily quota used up; rerun tomorrow to resume.\n{msg[:300]}")
+                raise KeyDown("daily quota used up") from e
+            if e.code in (401, 403) or (e.code == 400 and "API key" in msg):
+                raise KeyDown(f"key rejected ({e.code})") from e
             if e.code not in (429, 500, 503, 504) or attempt == tries - 1:
                 raise
             delay = retry_delay(msg, wait)
@@ -183,11 +223,8 @@ def call(client, model: str, system: str, item: dict, schema: type[BaseModel],
 
 
 def run(prompt: str, model: str, split: str, limit: int | None, rpm: float) -> None:
-    from google import genai
-    from google.genai import types
-
-    # without a timeout a stuck request can hang the run forever
-    client = genai.Client(api_key=load_key(), http_options=types.HttpOptions(timeout=180_000))
+    clients = [make_client(k) for k in load_keys()]
+    live = list(range(len(clients)))  # keys that still have quota today
     system = system_prompt(prompt)
     if split == "distill":
         items = distill_items()
@@ -201,16 +238,28 @@ def run(prompt: str, model: str, split: str, limit: int | None, rpm: float) -> N
     n_done = sum(r["id"] in done for r in items)
     print(f"{prompt} / {model} / {split}: {n_done} of {len(items)} done, {len(todo)} to go now")
 
-    gap, last = 60.0 / rpm, 0.0
+    print(f"{len(clients)} API key(s), round-robin, {rpm:g} requests/min per key")
+    last, turn = 0.0, 0
     for k, item in enumerate(todo, 1):
-        time.sleep(max(0.0, last + gap - time.time()))
-        last = time.time()
-        try:
-            v, usage = call(client, model, system, item, SCHEMAS.get(prompt, Verdict))
-        except SystemExit:
-            raise
-        except Exception as e:  # noqa: BLE001  one bad item shouldn't stop the run; retried next time
-            print(f"[{k}/{len(todo)}] {item['id']} FAILED: {str(e)[:200]}", file=sys.stderr)
+        v = None
+        while v is None:
+            if not live:
+                raise SystemExit("every key has used up today's quota; rerun after the reset "
+                                 "(midnight Pacific, 1:30 pm IST) to resume.")
+            time.sleep(max(0.0, last + 60.0 / (rpm * len(live)) - time.time()))
+            last = time.time()
+            key = live[turn % len(live)]
+            turn += 1
+            try:
+                v, usage = call(clients[key], model, system, item, SCHEMAS.get(prompt, Verdict))
+            except KeyDown as e:
+                live.remove(key)
+                print(f"  key {key + 1}: {e}; {len(live)} key(s) left", file=sys.stderr)
+            except Exception as e:  # noqa: BLE001  one bad item shouldn't stop the run; retried next time
+                print(f"[{k}/{len(todo)}] {item['id']} FAILED (key {key + 1}): {str(e)[:200]}",
+                      file=sys.stderr)
+                break
+        if v is None:
             continue
         parts = [p.model_dump() for p in v.parts]
         rec = {"id": item["id"], "label": derive_label([p["verdict"] for p in parts], v.unreadable),
@@ -342,7 +391,7 @@ def score(prompt: str, model: str, split: str, log: bool = True) -> dict:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["run", "score", "compare"])
+    ap.add_argument("cmd", choices=["run", "score", "compare", "keys"])
     ap.add_argument("--prompt", default="v1")
     ap.add_argument("--against", help="compare: the baseline prompt version")
     ap.add_argument("--against-model", help="compare: the baseline model (default: --model)")
@@ -351,13 +400,15 @@ def main() -> None:
                     help="distill = the 6,000-item training set for the small model (labels/distill_ids.jsonl)")
     ap.add_argument("--final", action="store_true", help="required to touch the held-out test split")
     ap.add_argument("--limit", type=int)
-    ap.add_argument("--rpm", type=float, default=8, help="max requests per minute (free tier is low)")
+    ap.add_argument("--rpm", type=float, default=8, help="max requests per minute per key (free tier is low)")
     args = ap.parse_args()
     if args.split == "test" and not args.final:
         raise SystemExit("test split is held out; pass --final once the prompt is frozen")
     if args.split == "distill" and args.cmd != "run":
         raise SystemExit("the distill set has no reference labels to score against")
-    if args.cmd == "run":
+    if args.cmd == "keys":
+        check_keys(args.model)
+    elif args.cmd == "run":
         run(args.prompt, args.model, args.split, args.limit, args.rpm)
     elif args.cmd == "compare":
         compare(args.against or "v1", args.prompt, args.model, args.split, args.against_model)
