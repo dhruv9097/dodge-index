@@ -115,13 +115,18 @@ Budget: ₹0. Everything runs on free tiers.
   Resumable, append-only outputs in `labels/llm/<prompt>/<model>.jsonl`, scores logged to `labels/llm/runs.jsonl`.
 - [x] Prompt iteration on the 150 dev items only. The 100 test items stay held out (`--final` needed).
 - [x] Bootstrap 95% CIs (resampled by item) and a paired bootstrap for comparing prompts.
-- [ ] Finish v3 + thinking on dev, pick the final setup, then score it once on the test items.
-- [ ] Label a stratified sample for distillation (size set by the free quota, see below).
+- [x] Final setup, frozen on dev: **prompt v3 + `gemini-3.5-flash-lite@high` (thinking on)**. Scored once
+  on the 100 held-out test items (below).
+- [ ] Label the 6,000-item distillation set (`python -m dodge.sample distill` → `labels/distill_ids.jsonl`,
+  1/3 regex-flagged with weights, shuffled so any prefix is a valid sample). About 450 a day on the
+  free quota, so roughly two weeks: `python -m dodge.llm run --prompt v3 --model gemini-3.5-flash-lite@high --split distill --limit 450`.
+  M3 can start once about 2,000 are done.
 
 **Free-tier limits found (Nov 2026):** quotas are per model per day. `gemini-3.5-flash`: **20 requests/day**,
 useless at this scale. `gemini-3.5-flash-lite`: about **500 requests/day**. `gemma-4-31b-it` requests hung.
 So 15K labels would take a month on one model. Options: a smaller distillation set (3-5K, 6-10 days),
-the free Batch API (listed as free for Flash-Lite, untested), or spreading over more free models.
+or spreading over more free models. The Batch API is **not** free in practice: job creation returns
+`FAILED_PRECONDITION` without a billing account. Quotas reset at midnight Pacific (1:30 pm IST).
 
 **Results on dev (Flash-Lite, 149 scored items, κ against the Claude reference labels):**
 
@@ -136,8 +141,21 @@ the free Batch API (listed as free for Flash-Lite, untested), or spreading over 
 - v1 was too generous (47 parts N→Y), v2 too strict (44 Y→N). v3 is balanced (30 vs 34), so its
   **population estimates match the reference closely: 77.0% of parts answered vs 78.1%, dodge 2.9% vs 2.7%.**
   Per-item κ is moderate, but the aggregate numbers the analysis needs are nearly unbiased.
-- Thinking (`gemini-3.5-flash-lite@high`, about 2,000 thinking tokens per item), first 45 items:
-  parts κ 0.55 → 0.69 (paired CI [+0.03, +0.27]). Main κ is too noisy to read on 45 items.
+- **v3 + thinking** (`gemini-3.5-flash-lite@high`, about 2,000 thinking tokens per item), all 149 dev items:
+  label κ 0.67, main κ 0.58, **parts κ 0.71** (89.4% agreement). Parts gain over v3 without thinking:
+  +0.09, paired CI [+0.02, +0.15]. The main κ drop (-0.11) is within noise ([-0.30, +0.06]).
+  Parts are the headline metric, so this is the final setup.
+
+**Held-out test (100 items, scored once):**
+
+| | Label κ | Main κ | Parts κ | Parts agreement |
+|---|---|---|---|---|
+| v3 + thinking, test | **0.75** [0.62, 0.86] | 0.58 [0.31, 0.80] | **0.68** [0.58, 0.76] | 86.0% |
+
+- Test parts κ (0.68) is close to dev (0.71), so prompt iteration didn't overfit the dev items.
+- Population estimates on test: **73.1% of parts answered (LLM) vs 71.8% (reference)**; deflected 6.0% vs 6.5%.
+- The `main` flag is the weakest output for both the LLM and the reference labellers (Fleiss' κ 0.73).
+  Report it with its uncertainty, and lead with the part-level rate.
 - For reference, the Claude reference labels agree with *themselves* at Fleiss' κ 0.93 (labels)
   and 0.73 (main) on the calibration items, so the main-question flag is noisy for every labeller.
 
