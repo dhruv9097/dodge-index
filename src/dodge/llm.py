@@ -70,7 +70,7 @@ class VerdictV2(BaseModel):
     notes: list[str]
 
 
-SCHEMAS: dict[str, type[BaseModel]] = {"v1": Verdict, "v2": VerdictV2}
+SCHEMAS: dict[str, type[BaseModel]] = {"v1": Verdict, "v2": VerdictV2, "v3": VerdictV2}
 
 
 def codebook_text() -> str:
