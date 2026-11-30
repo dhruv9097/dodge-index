@@ -46,6 +46,20 @@ LLM_DIR = SAMPLE.parent / "llm"
 REFERENCE = REF_DIR / "v3" / "merged.jsonl"
 RUNS_LOG = LLM_DIR / "runs.jsonl"
 
+
+def _transport_errors() -> tuple[type[Exception], ...]:
+    """Network-level errors (DNS, dropped connection, timeout). google-genai raises them from its
+    own vendored httpx2, so catch both that and plain httpx."""
+    out = []
+    for mod in ("httpx2", "httpx"):
+        try:
+            out.append(__import__(mod).TransportError)
+        except (ImportError, AttributeError):
+            pass
+    return tuple(out)
+
+
+TRANSPORT_ERRORS = _transport_errors()
 # gemini-3.5-flash allows only 20 requests/day on the free tier; Flash-Lite allows far more
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
 
@@ -218,6 +232,12 @@ def call(client, model: str, system: str, item: dict, schema: type[BaseModel],
             quota = re.search(r"quotaId['\"]?:\s*['\"]([\w-]+)", msg)
             print(f"  {e.code} {quota.group(1) if quota else ''}, waiting {delay:.0f}s", file=sys.stderr)
             time.sleep(delay)
+            wait = min(wait * 2, 300)
+        except TRANSPORT_ERRORS as e:  # dropped connection, SSL EOF: same backoff as a 503
+            if attempt == tries - 1:
+                raise
+            print(f"  network error ({type(e).__name__}), waiting {wait:.0f}s", file=sys.stderr)
+            time.sleep(wait)
             wait = min(wait * 2, 300)
         except ValueError as e:  # malformed JSON: retry once or twice, then give up on the item
             if attempt >= 2:
