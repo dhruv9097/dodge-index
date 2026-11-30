@@ -4,6 +4,8 @@
     python -m dodge.llm score [--prompt v1] [--model gemini-3.5-flash-lite]
     python -m dodge.llm compare --against v1 --prompt v2   (paired bootstrap of the kappa change)
 
+`--model name@level` turns on thinking, e.g. gemini-3.5-flash-lite@high (outputs go to their own file).
+
 Outputs: labels/llm/<prompt>/<model>.jsonl, append-only and resumable (ids already done are skipped).
 Prompt iteration happens on the 150 dev items only. The 100 test items are held out:
 labelling or scoring them needs `--split test --final`.
@@ -133,8 +135,10 @@ def call(client, model: str, system: str, item: dict, schema: type[BaseModel],
          tries: int = 8) -> tuple:
     from google.genai import errors, types
 
+    model, _, thinking = model.partition("@")  # "gemini-3.5-flash-lite@high" -> thinking level "high"
     config = types.GenerateContentConfig(
-        system_instruction=system, response_mime_type="application/json", response_schema=schema)
+        system_instruction=system, response_mime_type="application/json", response_schema=schema,
+        thinking_config=types.ThinkingConfig(thinking_level=thinking) if thinking else None)
     wait = 20.0
     for attempt in range(tries):
         try:
@@ -234,14 +238,15 @@ def _kappas(ref: dict, out: dict, ids: list[str]) -> tuple:
     return k_label, k_main, k_parts
 
 
-def compare(prompt_a: str, prompt_b: str, model: str, split: str = "dev") -> None:
-    """Paired bootstrap of the kappa difference (b minus a) on the items both prompts labelled."""
+def compare(prompt_a: str, prompt_b: str, model: str, split: str = "dev", model_a: str | None = None) -> None:
+    """Paired bootstrap of the kappa difference (b minus a) on the items both runs labelled."""
     ref = {r["id"]: r for r in read_jsonl(REFERENCE) if r["split"] == split}
-    oa, ob = (latest(read_jsonl(out_path(p, model))) for p in (prompt_a, prompt_b))
+    model_a = model_a or model
+    oa, ob = latest(read_jsonl(out_path(prompt_a, model_a))), latest(read_jsonl(out_path(prompt_b, model)))
     ids = sorted(i for i in ref if i in oa and i in ob and ref[i]["label"] in SCORED
                  and oa[i]["label"] in SCORED and ob[i]["label"] in SCORED)
     fa, fb = _kappas(ref, oa, ids), _kappas(ref, ob, ids)
-    print(f"{prompt_b} minus {prompt_a} ({model}, {split}, {len(ids)} items), 95% paired bootstrap CI:")
+    print(f"{prompt_b}/{model} minus {prompt_a}/{model_a} ({split}, {len(ids)} items), 95% paired bootstrap CI:")
     for name, ka, kb in zip(("label", "main", "parts"), fa, fb):
         lo, hi = bootstrap_ci(ids, lambda s, ka=ka, kb=kb: kb(s) - ka(s))
         print(f"  {name:>5} kappa: {ka(ids):.3f} -> {kb(ids):.3f}  diff {kb(ids) - ka(ids):+.3f}  "
@@ -319,6 +324,7 @@ def main() -> None:
     ap.add_argument("cmd", choices=["run", "score", "compare"])
     ap.add_argument("--prompt", default="v1")
     ap.add_argument("--against", help="compare: the baseline prompt version")
+    ap.add_argument("--against-model", help="compare: the baseline model (default: --model)")
     ap.add_argument("--model", default=DEFAULT_MODEL)
     ap.add_argument("--split", default="dev", choices=["dev", "test"])
     ap.add_argument("--final", action="store_true", help="required to touch the held-out test split")
@@ -330,7 +336,7 @@ def main() -> None:
     if args.cmd == "run":
         run(args.prompt, args.model, args.split, args.limit, args.rpm)
     elif args.cmd == "compare":
-        compare(args.against or "v1", args.prompt, args.model, args.split)
+        compare(args.against or "v1", args.prompt, args.model, args.split, args.against_model)
     else:
         score(args.prompt, args.model, args.split)
 
