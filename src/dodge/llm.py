@@ -6,6 +6,9 @@
 
 `--model name@level` turns on thinking, e.g. gemini-3.5-flash-lite@high (outputs go to their own file).
 
+Final setup (frozen after dev iteration): prompt v3 with gemini-3.5-flash-lite@high. Training labels:
+    python -m dodge.llm run --prompt v3 --model gemini-3.5-flash-lite@high --split distill --limit 450
+
 Outputs: labels/llm/<prompt>/<model>.jsonl, append-only and resumable (ids already done are skipped).
 Prompt iteration happens on the 150 dev items only. The 100 test items are held out:
 labelling or scoring them needs `--split test --final`.
@@ -26,7 +29,7 @@ from pydantic import BaseModel
 from dodge.agreement import SCORED, cohen_kappa
 from dodge.label import latest, read_jsonl
 from dodge.reference import REF_DIR, print_population
-from dodge.sample import SAMPLE
+from dodge.sample import DISTILL, SAMPLE
 
 ROOT = SAMPLE.parent.parent
 PROMPTS = ROOT / "prompts"
@@ -116,8 +119,22 @@ def retry_delay(err: str, default: float) -> float:
     return float(m.group(1)) + 1 if m else default
 
 
-def out_path(prompt: str, model: str) -> Path:
+def out_path(prompt: str, model: str, split: str = "dev") -> Path:
+    if split == "distill":
+        return LLM_DIR / "distill" / prompt / f"{model}.jsonl"
     return LLM_DIR / prompt / f"{model}.jsonl"
+
+
+def distill_items() -> list[dict]:
+    """The distillation set (labels/distill_ids.jsonl) with text from the processed parquet, in file order."""
+    import polars as pl
+
+    from dodge.prepare import OUT
+
+    ids = [r["id"] for r in read_jsonl(DISTILL)]
+    df = pl.read_parquet(OUT, columns=["id", "ministry", "subject", "type", "question_text", "answer_text"])
+    rows = {r["id"]: r for r in df.filter(pl.col("id").is_in(ids)).iter_rows(named=True)}
+    return [rows[i] for i in ids]
 
 
 def load_key() -> str:
@@ -172,13 +189,17 @@ def run(prompt: str, model: str, split: str, limit: int | None, rpm: float) -> N
     # without a timeout a stuck request can hang the run forever
     client = genai.Client(api_key=load_key(), http_options=types.HttpOptions(timeout=180_000))
     system = system_prompt(prompt)
-    ref = {r["id"] for r in read_jsonl(REFERENCE) if r["split"] == split}
-    items = [r for r in read_jsonl(SAMPLE) if r["id"] in ref]
-    path = out_path(prompt, model)
+    if split == "distill":
+        items = distill_items()
+    else:
+        ref = {r["id"] for r in read_jsonl(REFERENCE) if r["split"] == split}
+        items = [r for r in read_jsonl(SAMPLE) if r["id"] in ref]
+    path = out_path(prompt, model, split)
     path.parent.mkdir(parents=True, exist_ok=True)
     done = set(latest(read_jsonl(path)))
     todo = [r for r in items if r["id"] not in done][:limit]
-    print(f"{prompt} / {model} / {split}: {len(done & ref)} done, {len(todo)} to go")
+    n_done = sum(r["id"] in done for r in items)
+    print(f"{prompt} / {model} / {split}: {n_done} of {len(items)} done, {len(todo)} to go now")
 
     gap, last = 60.0 / rpm, 0.0
     for k, item in enumerate(todo, 1):
@@ -326,13 +347,16 @@ def main() -> None:
     ap.add_argument("--against", help="compare: the baseline prompt version")
     ap.add_argument("--against-model", help="compare: the baseline model (default: --model)")
     ap.add_argument("--model", default=DEFAULT_MODEL)
-    ap.add_argument("--split", default="dev", choices=["dev", "test"])
+    ap.add_argument("--split", default="dev", choices=["dev", "test", "distill"],
+                    help="distill = the 6,000-item training set for the small model (labels/distill_ids.jsonl)")
     ap.add_argument("--final", action="store_true", help="required to touch the held-out test split")
     ap.add_argument("--limit", type=int)
     ap.add_argument("--rpm", type=float, default=8, help="max requests per minute (free tier is low)")
     args = ap.parse_args()
     if args.split == "test" and not args.final:
         raise SystemExit("test split is held out; pass --final once the prompt is frozen")
+    if args.split == "distill" and args.cmd != "run":
+        raise SystemExit("the distill set has no reference labels to score against")
     if args.cmd == "run":
         run(args.prompt, args.model, args.split, args.limit, args.rpm)
     elif args.cmd == "compare":
