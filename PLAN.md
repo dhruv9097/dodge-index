@@ -118,9 +118,13 @@ Budget: ₹0. Everything runs on free tiers.
 - [x] Final setup, frozen on dev: **prompt v3 + `gemini-3.5-flash-lite@high` (thinking on)**. Scored once
   on the 100 held-out test items (below).
 - [ ] Label the 6,000-item distillation set (`python -m dodge.sample distill` → `labels/distill_ids.jsonl`,
-  1/3 regex-flagged with weights, shuffled so any prefix is a valid sample). About 450 a day on the
-  free quota, so roughly two weeks: `python -m dodge.llm run --prompt v3 --model gemini-3.5-flash-lite@high --split distill --limit 450`.
-  M3 can start once about 2,000 are done.
+  1/3 regex-flagged with weights, shuffled so any prefix is a valid sample). Run until every key is
+  out of quota: `python -m dodge.llm run --prompt v3 --model gemini-3.5-flash-lite@high --split distill`.
+  M3 can start once about 2,000 are done. **Progress: 2,074 / 6,000 (1 Dec 2026).**
+  - Several keys (`GEMINI_API_KEY_1`, `_2`, ... in `.env`, checked with `python -m dodge.llm keys`) run in
+    parallel, one worker per key. With 7 keys that's about 1,650 labels a day (some keys allow ~200/day,
+    others ~420), so roughly 2.5 more days. One queue was capped near 7 labels/min because each request
+    takes ~8s with thinking on; parallel workers got ~10+/min.
 
 **Free-tier limits found (Nov 2026):** quotas are per model per day. `gemini-3.5-flash`: **20 requests/day**,
 useless at this scale. `gemini-3.5-flash-lite`: about **500 requests/day**. `gemma-4-31b-it` requests hung.
