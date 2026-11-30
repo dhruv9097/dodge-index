@@ -39,3 +39,11 @@ def test_prompt_contains_codebook_without_changelog():
     assert "Step 1: verdict for every part" in text
     assert "{codebook}" not in text
     assert "## Changelog" not in codebook_text()
+
+
+def test_bootstrap_ci_brackets_the_mean():
+    from dodge.llm import bootstrap_ci
+    xs = list(range(100))
+    lo, hi = bootstrap_ci(xs, lambda s: sum(s) / len(s), reps=500)
+    assert lo < 49.5 < hi
+    assert hi - lo < 20

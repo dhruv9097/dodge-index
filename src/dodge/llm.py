@@ -1,7 +1,8 @@
 """M2: label Lok Sabha answers with Gemini, following labels/CODEBOOK.md.
 
-    python -m dodge.llm run   [--prompt v1] [--model gemini-3.5-flash] [--limit N]
-    python -m dodge.llm score [--prompt v1] [--model gemini-3.5-flash]
+    python -m dodge.llm run   [--prompt v1] [--model gemini-3.5-flash-lite] [--limit N]
+    python -m dodge.llm score [--prompt v1] [--model gemini-3.5-flash-lite]
+    python -m dodge.llm compare --against v1 --prompt v2   (paired bootstrap of the kappa change)
 
 Outputs: labels/llm/<prompt>/<model>.jsonl, append-only and resumable (ids already done are skipped).
 Prompt iteration happens on the 150 dev items only. The 100 test items are held out:
@@ -11,6 +12,7 @@ labelling or scoring them needs `--split test --final`.
 import argparse
 import json
 import os
+import random
 import re
 import sys
 import time
@@ -30,7 +32,8 @@ CODEBOOK = SAMPLE.parent / "CODEBOOK.md"
 LLM_DIR = SAMPLE.parent / "llm"
 REFERENCE = REF_DIR / "v3" / "merged.jsonl"
 RUNS_LOG = LLM_DIR / "runs.jsonl"
-DEFAULT_MODEL = "gemini-3.5-flash"
+# gemini-3.5-flash allows only 20 requests/day on the free tier; Flash-Lite allows far more
+DEFAULT_MODEL = "gemini-3.5-flash-lite"
 
 
 class Part(BaseModel):
@@ -203,6 +206,48 @@ def align_parts(ref: str, llm: str) -> tuple[list[tuple[str, str]], int]:
     return pairs, len(set(a) ^ set(b))
 
 
+def bootstrap_ci(items: list, stat, reps: int = 2000, seed: int = 0) -> tuple[float, float]:
+    """95% percentile interval of stat(sample), resampling items with replacement.
+
+    Parts are resampled by item (cluster bootstrap), since parts of one answer aren't independent.
+    """
+    rng, vals = random.Random(seed), []
+    for _ in range(reps):
+        sample = [items[rng.randrange(len(items))] for _ in items]
+        try:
+            vals.append(stat(sample))
+        except (ValueError, ZeroDivisionError):
+            continue
+    vals.sort()
+    return vals[int(0.025 * len(vals))], vals[int(0.975 * len(vals)) - 1]
+
+
+def _kappas(ref: dict, out: dict, ids: list[str]) -> tuple:
+    """Per-item pieces for the three agreement stats, so a bootstrap can resample items."""
+    lab = {i: (ref[i]["label"], out[i]["label"]) for i in ids}
+    main = {i: (ref[i]["main"], out[i]["main"]) for i in ids if ref[i]["main"] in ("yes", "no")}
+    parts = {i: align_parts(ref[i]["parts"], out[i]["parts"])[0] for i in ids}
+
+    def k_label(s): return cohen_kappa(*zip(*[lab[i] for i in s]))
+    def k_main(s): return cohen_kappa(*zip(*[main[i] for i in s if i in main]))
+    def k_parts(s): return cohen_kappa(*zip(*[p for i in s for p in parts[i]]))
+    return k_label, k_main, k_parts
+
+
+def compare(prompt_a: str, prompt_b: str, model: str, split: str = "dev") -> None:
+    """Paired bootstrap of the kappa difference (b minus a) on the items both prompts labelled."""
+    ref = {r["id"]: r for r in read_jsonl(REFERENCE) if r["split"] == split}
+    oa, ob = (latest(read_jsonl(out_path(p, model))) for p in (prompt_a, prompt_b))
+    ids = sorted(i for i in ref if i in oa and i in ob and ref[i]["label"] in SCORED
+                 and oa[i]["label"] in SCORED and ob[i]["label"] in SCORED)
+    fa, fb = _kappas(ref, oa, ids), _kappas(ref, ob, ids)
+    print(f"{prompt_b} minus {prompt_a} ({model}, {split}, {len(ids)} items), 95% paired bootstrap CI:")
+    for name, ka, kb in zip(("label", "main", "parts"), fa, fb):
+        lo, hi = bootstrap_ci(ids, lambda s, ka=ka, kb=kb: kb(s) - ka(s))
+        print(f"  {name:>5} kappa: {ka(ids):.3f} -> {kb(ids):.3f}  diff {kb(ids) - ka(ids):+.3f}  "
+              f"[{lo:+.3f}, {hi:+.3f}]")
+
+
 def score(prompt: str, model: str, split: str, log: bool = True) -> dict:
     ref = {r["id"]: r for r in read_jsonl(REFERENCE) if r["split"] == split}
     out = latest(read_jsonl(out_path(prompt, model)))
@@ -246,6 +291,11 @@ def score(prompt: str, model: str, split: str, log: bool = True) -> dict:
     print("LLM:", end="")
     print_population([out[i] for i in both], weights)
 
+    k_label, k_main, k_parts = _kappas(ref, out, both)
+    cis = {name: bootstrap_ci(both, f) for name, f in
+           (("label", k_label), ("main", k_main), ("part", k_parts))}
+    print("\n95% bootstrap CI: " + "  ".join(f"{n} kappa [{lo:.2f}, {hi:.2f}]" for n, (lo, hi) in cis.items()))
+
     usage = [out[i].get("usage") or {} for i in ids]
     tok_in = sum(u.get("in") or 0 for u in usage) / len(usage)
     tok_out = sum((u.get("out") or 0) + (u.get("think") or 0) for u in usage) / len(usage)
@@ -255,6 +305,7 @@ def score(prompt: str, model: str, split: str, log: bool = True) -> dict:
               "label_acc": round(lab_acc, 4), "label_kappa": round(lab_k, 4),
               "main_acc": round(main_acc, 4), "main_kappa": round(main_k, 4),
               "part_acc": round(part_acc, 4), "part_kappa": round(part_k, 4),
+              **{f"{n}_kappa_ci": [round(lo, 3), round(hi, 3)] for n, (lo, hi) in cis.items()},
               "parts_mismatched": mismatched, "ts": time.strftime("%Y-%m-%d %H:%M")}
     if log:
         RUNS_LOG.parent.mkdir(parents=True, exist_ok=True)
@@ -265,8 +316,9 @@ def score(prompt: str, model: str, split: str, log: bool = True) -> dict:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["run", "score"])
+    ap.add_argument("cmd", choices=["run", "score", "compare"])
     ap.add_argument("--prompt", default="v1")
+    ap.add_argument("--against", help="compare: the baseline prompt version")
     ap.add_argument("--model", default=DEFAULT_MODEL)
     ap.add_argument("--split", default="dev", choices=["dev", "test"])
     ap.add_argument("--final", action="store_true", help="required to touch the held-out test split")
@@ -277,6 +329,8 @@ def main() -> None:
         raise SystemExit("test split is held out; pass --final once the prompt is frozen")
     if args.cmd == "run":
         run(args.prompt, args.model, args.split, args.limit, args.rpm)
+    elif args.cmd == "compare":
+        compare(args.against or "v1", args.prompt, args.model, args.split)
     else:
         score(args.prompt, args.model, args.split)
 
