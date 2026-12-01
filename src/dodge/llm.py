@@ -164,8 +164,9 @@ class KeyDown(Exception):
     """This key can't be used any more today (daily quota spent, or the key is invalid)."""
 
 
-def load_keys() -> list[str]:
-    """Every Gemini key in .env or the environment: GEMINI_API_KEY and GEMINI_API_KEY_1, _2, ..."""
+def load_keys() -> list[tuple[str, str]]:
+    """Every Gemini key in .env or the environment: GEMINI_API_KEY and GEMINI_API_KEY_1, _2, ...
+    Returns (label, key) pairs; the label is the number in the variable name, so logs match .env."""
     pat = re.compile(r"GEMINI_API_KEY(?:_(\d+))?$")
     found: dict[str, str] = {}
     env = ROOT / ".env"
@@ -178,10 +179,15 @@ def load_keys() -> list[str]:
         if pat.match(name) and val.strip():
             found.setdefault(name, val.strip())
     order = sorted(found, key=lambda n: int(pat.match(n).group(1) or 0))
-    keys = list(dict.fromkeys(found[n] for n in order))  # same key listed twice -> once
+    keys: dict[str, str] = {}  # key -> first variable that holds it
+    for n in order:
+        if found[n] in keys:
+            print(f"{n} is the same key as {keys[found[n]]}; using it once", file=sys.stderr)
+        else:
+            keys[found[n]] = n
     if not keys:
         raise SystemExit("put GEMINI_API_KEY=... (or GEMINI_API_KEY_1=..., _2=...) in .env")
-    return keys
+    return [(pat.match(n).group(1) or "main", k) for k, n in keys.items()]
 
 
 def make_client(key: str):
@@ -195,7 +201,7 @@ def make_client(key: str):
 def check_keys(model: str) -> None:
     """Say which keys work, without spending generation quota (a model lookup is free)."""
     model = model.partition("@")[0]
-    for n, key in enumerate(load_keys(), 1):
+    for n, key in load_keys():
         try:
             client = make_client(key)
             client.models.get(model=model)
@@ -270,7 +276,7 @@ def run(prompt: str, model: str, split: str, limit: int | None, rpm: float) -> N
     lock, count = threading.Lock(), itertools.count(1)
     schema = SCHEMAS.get(prompt, Verdict)
 
-    def worker(n: int, client) -> None:
+    def worker(n: str, client) -> None:
         last = 0.0
         while True:
             try:
@@ -300,7 +306,7 @@ def run(prompt: str, model: str, split: str, limit: int | None, rpm: float) -> N
                       f"main {v.main:<3}  {rec['parts']}")
 
     threads = [threading.Thread(target=worker, args=(n, make_client(k)), daemon=True)
-               for n, k in enumerate(keys, 1)]
+               for n, k in keys]
     for t in threads:
         t.start()
     while any(t.is_alive() for t in threads):  # join with a timeout so Ctrl-C still works
