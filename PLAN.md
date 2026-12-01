@@ -172,7 +172,11 @@ or spreading over more free models. The Batch API is **not** free in practice: j
   - Two heads on one encoder: item label (4 classes, inverse-sqrt class weights, since deflect + dodge
     are ~5%) and `main`. Best epoch picked on a 10% validation slice of the Gemini labels (hash of id),
     never on gold. Gold dev/test have only ~6 evasive items each, so trust label κ / main κ over per-class F1.
-- [ ] Fine-tune on the Gemini labels (first run on the 2,068 usable labels; rerun when all 6,000 are in).
+- [ ] Fine-tune on the Gemini labels. **Run 1** (1 Dec, Kaggle T4, 29 min): ModernBERT-base, 2,048 tokens,
+  4 epochs at lr 3e-5, 3,785 train / 414 val. Dev vs Claude reference: **label κ 0.29** [0.15, 0.43] and
+  **main κ 0.32** [0.07, 0.54], against Gemini's 0.67 / 0.58 on the same 149 items. Undertrained: val κ
+  rose every epoch (0.18, 0.20, 0.32, 0.40) and loss was still falling. It never predicted deflect/dodge,
+  and 49 of 55 errors were full vs partial. Next: 8 epochs at lr 5e-5 on all 6,000 labels.
 - [ ] Compare with Gemini on gold dev (`python -m dodge.distill score --run <name>`), then once on test
   (`--final`), and compare time per 10K answers.
 - [ ] Score all 150K answers.
