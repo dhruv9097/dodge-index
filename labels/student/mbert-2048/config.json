@@ -1,0 +1,72 @@
+{
+  "model": "answerdotai/ModernBERT-base",
+  "max_len": 2048,
+  "labels": [
+    "full",
+    "partial",
+    "deflect",
+    "dodge"
+  ],
+  "main": [
+    "no",
+    "yes"
+  ],
+  "n_train": 3785,
+  "n_val": 414,
+  "history": [
+    {
+      "label_kappa": 0.174747767210851,
+      "label_macro_f1": 0.29073773255279367,
+      "label_acc": 0.5676328502415459,
+      "main_kappa": 0.0,
+      "epoch": 1,
+      "train_loss": 1.354,
+      "minutes": 7.1
+    },
+    {
+      "label_kappa": 0.202416918429003,
+      "label_macro_f1": 0.3927776864485725,
+      "label_acc": 0.5748792270531401,
+      "main_kappa": 0.10425963488843801,
+      "epoch": 2,
+      "train_loss": 1.2118,
+      "minutes": 14.3
+    },
+    {
+      "label_kappa": 0.3158984753679386,
+      "label_macro_f1": 0.4314266596805256,
+      "label_acc": 0.6376811594202898,
+      "main_kappa": 0.2403898213318897,
+      "epoch": 3,
+      "train_loss": 1.0401,
+      "minutes": 21.5
+    },
+    {
+      "label_kappa": 0.39484092863284603,
+      "label_macro_f1": 0.5103609967236767,
+      "label_acc": 0.6714975845410628,
+      "main_kappa": 0.34378992193044683,
+      "epoch": 4,
+      "train_loss": 0.7858,
+      "minutes": 28.7
+    }
+  ],
+  "best_epoch": 4,
+  "args": {
+    "cmd": "train",
+    "name": "mbert-2048",
+    "model": "answerdotai/ModernBERT-base",
+    "max_len": 2048,
+    "epochs": 4,
+    "lr": 3e-05,
+    "batch_size": 4,
+    "accum": 4,
+    "main_weight": 0.5,
+    "seed": 0,
+    "limit": null,
+    "device": null,
+    "split": [
+      "dev"
+    ]
+  }
+}
