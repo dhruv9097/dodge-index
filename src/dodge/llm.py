@@ -218,7 +218,7 @@ def call(client, model: str, system: str, item: dict, schema: type[BaseModel],
     config = types.GenerateContentConfig(
         system_instruction=system, response_mime_type="application/json", response_schema=schema,
         thinking_config=types.ThinkingConfig(thinking_level=thinking) if thinking else None)
-    wait = 20.0
+    wait, day_hits = 20.0, 0
     for attempt in range(tries):
         try:
             r = client.models.generate_content(model=model, contents=item_prompt(item), config=config)
@@ -229,7 +229,13 @@ def call(client, model: str, system: str, item: dict, schema: type[BaseModel],
         except errors.APIError as e:
             msg = str(e)
             if e.code == 429 and "PerDay" in msg:
-                raise KeyDown("daily quota used up") from e
+                # seen once at startup on keys that then worked fine: only give up on the second one
+                if day_hits:
+                    raise KeyDown("daily quota used up") from e
+                day_hits += 1
+                print("  429 per-day quota, checking again in 60s", file=sys.stderr)
+                time.sleep(60)
+                continue
             if e.code in (401, 403) or (e.code == 400 and "API key" in msg):
                 raise KeyDown(f"key rejected ({e.code})") from e
             if e.code not in (429, 500, 503, 504) or attempt == tries - 1:
