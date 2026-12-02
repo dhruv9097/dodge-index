@@ -117,10 +117,11 @@ Budget: ₹0. Everything runs on free tiers.
 - [x] Bootstrap 95% CIs (resampled by item) and a paired bootstrap for comparing prompts.
 - [x] Final setup, frozen on dev: **prompt v3 + `gemini-3.5-flash-lite@high` (thinking on)**. Scored once
   on the 100 held-out test items (below).
-- [ ] Label the 6,000-item distillation set (`python -m dodge.sample distill` → `labels/distill_ids.jsonl`,
+- [x] Label the 6,000-item distillation set (`python -m dodge.sample distill` → `labels/distill_ids.jsonl`,
   1/3 regex-flagged with weights, shuffled so any prefix is a valid sample). Run until every key is
   out of quota: `python -m dodge.llm run --prompt v3 --model gemini-3.5-flash-lite@high --split distill`.
-  M3 can start once about 2,000 are done. **Progress: 4,650 / 6,000 (2 Dec 2026).**
+  M3 can start once about 2,000 are done. **Done 2 Dec 2026: 6,000 / 6,000** in 4 days (vs ~2 weeks on one key). Labels: full 2,854,
+  partial 2,788, dodge 176, deflect 167, unreadable 15; main question answered 5,049 / not 951.
   - Several keys (`GEMINI_API_KEY_1`, `_2`, ... in `.env`, checked with `python -m dodge.llm keys`) run in
     parallel, one worker per key. With 7 keys that's about 1,650 labels a day (some keys allow ~200/day,
     others ~420); the day 2 run gave 2,135 with all 7 keys, so one more day to finish.
