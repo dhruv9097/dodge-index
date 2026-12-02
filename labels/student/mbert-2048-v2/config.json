@@ -1,0 +1,108 @@
+{
+  "model": "answerdotai/ModernBERT-base",
+  "max_len": 2048,
+  "labels": [
+    "full",
+    "partial",
+    "deflect",
+    "dodge"
+  ],
+  "main": [
+    "no",
+    "yes"
+  ],
+  "n_train": 5392,
+  "n_val": 593,
+  "history": [
+    {
+      "label_kappa": 0.13492865363107365,
+      "label_macro_f1": 0.25539131023739375,
+      "label_acc": 0.5446880269814502,
+      "main_kappa": 0.017338519771843135,
+      "epoch": 1,
+      "train_loss": 1.3612,
+      "minutes": 10.6
+    },
+    {
+      "label_kappa": 0.31650392591101273,
+      "label_macro_f1": 0.48555836055836055,
+      "label_acc": 0.6138279932546374,
+      "main_kappa": 0.3736675335280072,
+      "epoch": 2,
+      "train_loss": 1.2073,
+      "minutes": 21.4
+    },
+    {
+      "label_kappa": 0.38264067633456794,
+      "label_macro_f1": 0.5444429390925313,
+      "label_acc": 0.6644182124789207,
+      "main_kappa": 0.441869220452246,
+      "epoch": 3,
+      "train_loss": 0.9631,
+      "minutes": 32.2
+    },
+    {
+      "label_kappa": 0.3449087415946206,
+      "label_macro_f1": 0.46233328710445415,
+      "label_acc": 0.6509274873524452,
+      "main_kappa": 0.27805327077827585,
+      "epoch": 4,
+      "train_loss": 0.625,
+      "minutes": 42.9
+    },
+    {
+      "label_kappa": 0.46050133028663315,
+      "label_macro_f1": 0.5451167077184543,
+      "label_acc": 0.7099494097807757,
+      "main_kappa": 0.43795675055495986,
+      "epoch": 5,
+      "train_loss": 0.2946,
+      "minutes": 53.7
+    },
+    {
+      "label_kappa": 0.4460547079095836,
+      "label_macro_f1": 0.5482371250707414,
+      "label_acc": 0.7015177065767285,
+      "main_kappa": 0.4830492057342116,
+      "epoch": 6,
+      "train_loss": 0.1108,
+      "minutes": 64.3
+    },
+    {
+      "label_kappa": 0.4235205232653363,
+      "label_macro_f1": 0.5345318755582205,
+      "label_acc": 0.6897133220910624,
+      "main_kappa": 0.4799726667046293,
+      "epoch": 7,
+      "train_loss": 0.0448,
+      "minutes": 74.8
+    },
+    {
+      "label_kappa": 0.45707178957952954,
+      "label_macro_f1": 0.5453617459780369,
+      "label_acc": 0.7082630691399663,
+      "main_kappa": 0.4574293413548915,
+      "epoch": 8,
+      "train_loss": 0.0099,
+      "minutes": 85.1
+    }
+  ],
+  "best_epoch": 6,
+  "args": {
+    "cmd": "train",
+    "name": "mbert-2048",
+    "model": "answerdotai/ModernBERT-base",
+    "max_len": 2048,
+    "epochs": 8,
+    "lr": 5e-05,
+    "batch_size": 4,
+    "accum": 4,
+    "main_weight": 0.5,
+    "seed": 0,
+    "limit": null,
+    "device": null,
+    "split": [
+      "dev"
+    ]
+  }
+}
