@@ -145,7 +145,10 @@ def train(args) -> None:
     w_label = torch.tensor(class_weights([r["label"] for r in train_rows], SCORED), device=device)
     w_main = torch.tensor(class_weights([r["main"] for r in train_rows], MAIN), device=device)
     loss_label, loss_main = nn.CrossEntropyLoss(weight=w_label), nn.CrossEntropyLoss(weight=w_main)
-    opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=0.01)
+    heads = [p for n, p in model.named_parameters() if not n.startswith("encoder.")]
+    opt = torch.optim.AdamW([{"params": model.encoder.parameters(), "lr": args.lr},  # the randomly initialised
+                             {"params": heads, "lr": args.head_lr or args.lr}],  # heads can learn faster
+                            weight_decay=0.01)
     per_epoch = math.ceil(len(batches(train_items, args.batch_size, True)) / args.accum)
     sched = get_linear_schedule_with_warmup(opt, int(0.1 * per_epoch * args.epochs), per_epoch * args.epochs)
     scaler = torch.amp.GradScaler(enabled=fp16)
@@ -175,7 +178,8 @@ def train(args) -> None:
         m.update(epoch=epoch, train_loss=round(total / len(bl), 4), minutes=round((time.time() - t0) / 60, 1))
         history.append(m)
         print(f"epoch {epoch}: val label κ {m['label_kappa']:.3f}  macro F1 {m['label_macro_f1']:.3f}  "
-              f"main κ {m['main_kappa']:.3f}  ({m['minutes']} min)", flush=True)
+              f"main κ {m['main_kappa']:.3f}  ({m['minutes']} min"
+              + (f", fp16 scale {scaler.get_scale():.0f})" if fp16 else ")"), flush=True)
         if m["label_kappa"] + m["main_kappa"] > best:
             best, best_epoch = m["label_kappa"] + m["main_kappa"], epoch
             torch.save(model.state_dict(), out / "model.pt")
@@ -230,6 +234,7 @@ def main() -> None:
     ap.add_argument("--accum", type=int, default=4, help="gradient accumulation steps (effective batch = size x accum)")
     ap.add_argument("--main-weight", type=float, default=0.5, help="weight of the main-question loss")
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--head-lr", type=float, help="learning rate for the two heads (default: --lr)")
     ap.add_argument("--grad-checkpoint", action="store_true", help="trade speed for GPU memory (large models)")
     ap.add_argument("--patience", type=int, default=0, help="stop after N epochs without val gain (0 = never)")
     ap.add_argument("--limit", type=int, help="train on the first N items only (smoke test)")
