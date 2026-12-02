@@ -157,7 +157,7 @@ def train(args) -> None:
     for epoch in range(1, args.epochs + 1):
         model.train()
         bl = batches(train_items, args.batch_size, shuffle=True, seed=args.seed + epoch)
-        total = 0.0
+        total, recent, skipped = 0.0, 0.0, 0
         for step, ids in enumerate(bl, 1):
             b = collate(tok, train_items, ids, device)
             with torch.autocast(device_type=device.type, dtype=torch.float16, enabled=fp16):
@@ -165,15 +165,20 @@ def train(args) -> None:
             loss = loss_label(ll.float(), b["label"]) + args.main_weight * loss_main(lm.float(), b["main"])
             scaler.scale(loss / args.accum).backward()
             total += loss.item()
+            recent += loss.item()
             if step % args.accum == 0 or step == len(bl):
                 scaler.unscale_(opt)
                 nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+                scale = scaler.get_scale()
                 scaler.step(opt)
                 scaler.update()
+                skipped += scaler.get_scale() < scale  # fp16 overflow: this update was thrown away
                 opt.zero_grad(set_to_none=True)
                 sched.step()
-            if step % 50 == 0:
-                print(f"  epoch {epoch} step {step}/{len(bl)} loss {total / step:.3f}", flush=True)
+            if step % 50 == 0:  # loss over the last 50 batches, so a stall shows within minutes
+                print(f"  epoch {epoch} step {step}/{len(bl)} loss {recent / 50:.3f}"
+                      + (f"  (skipped updates {skipped})" if fp16 else ""), flush=True)
+                recent = 0.0
         m = evaluate(model, tok, val_items, val_rows, args.batch_size * 2, device, fp16)
         m.update(epoch=epoch, train_loss=round(total / len(bl), 4), minutes=round((time.time() - t0) / 60, 1))
         history.append(m)
@@ -183,7 +188,11 @@ def train(args) -> None:
         if m["label_kappa"] + m["main_kappa"] > best:
             best, best_epoch = m["label_kappa"] + m["main_kappa"], epoch
             torch.save(model.state_dict(), out / "model.pt")
-        elif args.patience and epoch - best_epoch >= args.patience:
+        if epoch == 1 and m["label_kappa"] < args.min_kappa:
+            print(f"val label κ {m['label_kappa']:.3f} after epoch 1 is below --min-kappa {args.min_kappa}; "
+                  "the model is not learning, stopping to save GPU time", flush=True)
+            break
+        if best_epoch != epoch and args.patience and epoch - best_epoch >= args.patience:
             print(f"no val gain for {args.patience} epochs; stopping early", flush=True)
             break
     config = {"model": args.model, "max_len": args.max_len, "labels": SCORED, "main": MAIN,
@@ -234,6 +243,8 @@ def main() -> None:
     ap.add_argument("--accum", type=int, default=4, help="gradient accumulation steps (effective batch = size x accum)")
     ap.add_argument("--main-weight", type=float, default=0.5, help="weight of the main-question loss")
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--min-kappa", type=float, default=0.0,
+                    help="stop after epoch 1 if val label kappa is below this (0 = never)")
     ap.add_argument("--head-lr", type=float, help="learning rate for the two heads (default: --lr)")
     ap.add_argument("--grad-checkpoint", action="store_true", help="trade speed for GPU memory (large models)")
     ap.add_argument("--patience", type=int, default=0, help="stop after N epochs without val gain (0 = never)")
