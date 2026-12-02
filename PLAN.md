@@ -186,6 +186,11 @@ or spreading over more free models. The Batch API is **not** free in practice: j
   more data and epochs did not help much. It overfits: train loss fell to 0.01, while val κ (student vs
   Gemini) peaked at 0.46 in epoch 5 and then flattened. Errors are still almost all full vs partial
   (47 of 52), and it got 1 of 6 evasive items right.
+  **Run 3** `mbert-large` (3 Dec, Kaggle T4, 141 min): ModernBERT-large (395M) with gradient checkpointing,
+  5 epochs at lr 2e-5. Learned far too slowly: val κ 0.00, 0.06, 0.21, 0.20, 0.26 (base reached 0.46), and
+  train loss was still 1.14. Dev: **label κ 0.21** [0.06, 0.35], **main κ 0.19** [-0.03, 0.42]. It
+  answered "yes" on main for 144 of 150 items. Likely cause: at lr 2e-5 the two randomly initialised heads
+  barely move. Next: same model with a separate head learning rate (1e-3) and lr 3e-5.
 - [ ] Compare with Gemini on gold dev (`python -m dodge.distill score --run <name>`), then once on test
   (`--final`), and compare time per 10K answers.
 - [ ] Score all 150K answers.
