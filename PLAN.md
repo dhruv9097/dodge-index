@@ -181,6 +181,11 @@ or spreading over more free models. The Batch API is **not** free in practice: j
   **main κ 0.32** [0.07, 0.54], against Gemini's 0.67 / 0.58 on the same 149 items. Undertrained: val κ
   rose every epoch (0.18, 0.20, 0.32, 0.40) and loss was still falling. It never predicted deflect/dodge,
   and 49 of 55 errors were full vs partial. Next: 8 epochs at lr 5e-5 on all 6,000 labels.
+  **Run 2** `mbert-2048-v2` (2 Dec, Kaggle T4, 85 min): same model, 8 epochs at lr 5e-5, 5,392 train / 593
+  val. Dev: **label κ 0.33** [0.18, 0.47], **main κ 0.28** [0.04, 0.51]. That is within noise of run 1, so
+  more data and epochs did not help much. It overfits: train loss fell to 0.01, while val κ (student vs
+  Gemini) peaked at 0.46 in epoch 5 and then flattened. Errors are still almost all full vs partial
+  (47 of 52), and it got 1 of 6 evasive items right.
 - [ ] Compare with Gemini on gold dev (`python -m dodge.distill score --run <name>`), then once on test
   (`--final`), and compare time per 10K answers.
 - [ ] Score all 150K answers.
