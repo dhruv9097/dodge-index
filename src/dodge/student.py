@@ -140,6 +140,8 @@ def train(args) -> None:
     print(f"{cut / len(train_items):.0%} of training inputs hit max_len and were truncated")
 
     model = Student(args.model).to(device)
+    if args.grad_checkpoint:  # recompute activations in the backward pass: ~30% slower, far less memory
+        model.encoder.gradient_checkpointing_enable()
     w_label = torch.tensor(class_weights([r["label"] for r in train_rows], SCORED), device=device)
     w_main = torch.tensor(class_weights([r["main"] for r in train_rows], MAIN), device=device)
     loss_label, loss_main = nn.CrossEntropyLoss(weight=w_label), nn.CrossEntropyLoss(weight=w_main)
@@ -148,7 +150,7 @@ def train(args) -> None:
     sched = get_linear_schedule_with_warmup(opt, int(0.1 * per_epoch * args.epochs), per_epoch * args.epochs)
     scaler = torch.amp.GradScaler(enabled=fp16)
 
-    best, history, t0 = -1e9, [], time.time()
+    best, best_epoch, history, t0 = -1e9, 0, [], time.time()
     for epoch in range(1, args.epochs + 1):
         model.train()
         bl = batches(train_items, args.batch_size, shuffle=True, seed=args.seed + epoch)
@@ -175,11 +177,14 @@ def train(args) -> None:
         print(f"epoch {epoch}: val label κ {m['label_kappa']:.3f}  macro F1 {m['label_macro_f1']:.3f}  "
               f"main κ {m['main_kappa']:.3f}  ({m['minutes']} min)", flush=True)
         if m["label_kappa"] + m["main_kappa"] > best:
-            best = m["label_kappa"] + m["main_kappa"]
+            best, best_epoch = m["label_kappa"] + m["main_kappa"], epoch
             torch.save(model.state_dict(), out / "model.pt")
+        elif args.patience and epoch - best_epoch >= args.patience:
+            print(f"no val gain for {args.patience} epochs; stopping early", flush=True)
+            break
     config = {"model": args.model, "max_len": args.max_len, "labels": SCORED, "main": MAIN,
               "n_train": len(train_rows), "n_val": len(val_rows), "history": history,
-              "best_epoch": max(history, key=lambda h: h["label_kappa"] + h["main_kappa"])["epoch"],
+              "best_epoch": best_epoch,
               "args": vars(args)}
     (out / "config.json").write_text(json.dumps(config, indent=2))
     tok.save_pretrained(out)
@@ -225,6 +230,8 @@ def main() -> None:
     ap.add_argument("--accum", type=int, default=4, help="gradient accumulation steps (effective batch = size x accum)")
     ap.add_argument("--main-weight", type=float, default=0.5, help="weight of the main-question loss")
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--grad-checkpoint", action="store_true", help="trade speed for GPU memory (large models)")
+    ap.add_argument("--patience", type=int, default=0, help="stop after N epochs without val gain (0 = never)")
     ap.add_argument("--limit", type=int, help="train on the first N items only (smoke test)")
     ap.add_argument("--device", help="cuda / cpu (default: cuda if available)")
     ap.add_argument("--split", nargs="+", default=["dev"], choices=["val", "dev", "test"])
