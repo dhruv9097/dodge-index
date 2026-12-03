@@ -176,7 +176,7 @@ or spreading over more free models. The Batch API is **not** free in practice: j
   - Two heads on one encoder: item label (4 classes, inverse-sqrt class weights, since deflect + dodge
     are ~5%) and `main`. Best epoch picked on a 10% validation slice of the Gemini labels (hash of id),
     never on gold. Gold dev/test have only ~6 evasive items each, so trust label κ / main κ over per-class F1.
-- [ ] Fine-tune on the Gemini labels. **Run 1** (1 Dec, Kaggle T4, 29 min): ModernBERT-base, 2,048 tokens,
+- [x] Fine-tune on the Gemini labels. **Run 1** (1 Dec, Kaggle T4, 29 min): ModernBERT-base, 2,048 tokens,
   4 epochs at lr 3e-5, 3,785 train / 414 val. Dev vs Claude reference: **label κ 0.29** [0.15, 0.43] and
   **main κ 0.32** [0.07, 0.54], against Gemini's 0.67 / 0.58 on the same 149 items. Undertrained: val κ
   rose every epoch (0.18, 0.20, 0.32, 0.40) and loss was still falling. It never predicted deflect/dodge,
@@ -196,9 +196,15 @@ or spreading over more free models. The Batch API is **not** free in practice: j
   0.47, 0.52, 0.52. Dev: **label κ 0.42** [0.27, 0.55], **main κ 0.43** [0.16, 0.65], the best student
   so far (run 2: 0.33 / 0.28; Gemini: 0.67 / 0.58). It caught both deflects in dev but none of the 4
   dodges, and 41 of 46 errors are still full vs partial.
-- [ ] Compare with Gemini on gold dev (`python -m dodge.distill score --run <name>`), then once on test
-  (`--final`), and compare time per 10K answers.
-- [ ] Score all 150K answers.
+- [x] Compare with Gemini on gold dev (`python -m dodge.distill score --run <name>`), then once on test
+  (`--final`). **Frozen 3 Dec: run 4 `mbert-large-v2`.** Val κ had levelled off (0.519, 0.520) and dev
+  can't resolve differences of a few hundredths, so no more runs. Held-out test (99 items, scored once):
+  **label κ 0.41** [0.23, 0.58], **main κ 0.50** [0.22, 0.73], against Gemini's 0.75 / 0.58. That's in line
+  with dev (0.42 / 0.43). It caught 2 of 4 deflects and 0 of 2 dodges; 27 of 31 errors are full vs partial.
+  So per-answer labels are rough. Use the probabilities and aggregate (ministry, year), not single verdicts.
+- [ ] Score all answers: the 138,828 in the sample population (answered, 10 to 2,000 words), with
+  `notebooks/m3_score_kaggle.ipynb`. One shard per GPU on Kaggle's T4 x2, reusing the trained weights from
+  the training notebook's output. Output: `labels/student/mbert-large-v2/corpus-*.jsonl`.
 
 ### M4: Analysis
 - Evasiveness rate by ministry, question type, topic and session over time.
