@@ -57,6 +57,25 @@ def export() -> None:
     print(f"wrote {len(rows)} items to {TEXTS.relative_to(ROOT)} ({TEXTS.stat().st_size / 1e6:.1f} MB)")
 
 
+def corpus_rows() -> list[dict]:
+    """Every answer the student scores: the population the gold and distill samples were drawn from
+    (answered, 10 to 2,000 words; longer ones are mostly statistical annexures)."""
+    import polars as pl
+
+    from dodge.prepare import OUT
+    from dodge.sample import MAX_WORDS
+
+    cols = ["id", "ministry", "subject", "type", "question_text", "answer_text"]
+    return (pl.read_parquet(OUT, columns=cols + ["has_answer", "answer_word_count"])
+            .filter(pl.col("has_answer") & pl.col("answer_word_count").is_between(10, MAX_WORDS))
+            .select(cols).to_dicts())
+
+
+def shard_of(item_id: str, shards: int) -> int:
+    """Stable shard for an id, so each GPU gets its own half however the corpus is ordered."""
+    return int(hashlib.sha1(item_id.encode()).hexdigest(), 16) // 1000 % shards
+
+
 def load_texts() -> dict[str, dict]:
     with gzip.open(TEXTS, "rt", encoding="utf-8") as f:
         return {r["id"]: r for r in map(json.loads, f)}

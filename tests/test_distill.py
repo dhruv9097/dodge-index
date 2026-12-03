@@ -45,3 +45,11 @@ def test_examples_split_teacher_labels_by_hash(tmp_path, monkeypatch):
     assert {r["id"] for r in train} | {r["id"] for r in val} == {f"X-{n}" for n in range(200)}
     assert not {r["id"] for r in train} & {r["id"] for r in val}
     assert all(is_val(r["id"]) for r in val)
+
+
+def test_shard_of_is_stable_and_splits_evenly():
+    from dodge.distill import shard_of
+    ids = [f"LS18-S{s}-STARRED-{n}" for s in range(1, 6) for n in range(1000)]
+    shards = [shard_of(i, 2) for i in ids]
+    assert shards == [shard_of(i, 2) for i in ids]
+    assert set(shards) == {0, 1} and 0.45 < sum(shards) / len(ids) < 0.55

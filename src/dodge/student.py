@@ -3,6 +3,7 @@
     python -m dodge.student train   --name mbert-2048 [--model answerdotai/ModernBERT-base] [--max-len 2048]
     python -m dodge.student predict --name mbert-2048 --split dev test
     python -m dodge.distill score   --run mbert-2048          # then compare with Gemini on dev
+    python -m dodge.student corpus  --name mbert-large-v2 [--weights DIR] [--shard 0 --shards 2]
 
 Two heads on mean-pooled encoder output: the item label (4 classes, class-weighted) and `main`
 (yes/no). The best epoch is picked on the validation slice of the Gemini labels (label kappa +
@@ -17,6 +18,7 @@ import json
 import math
 import random
 import time
+from pathlib import Path
 
 import torch
 from torch import nn
@@ -25,13 +27,16 @@ from transformers import AutoModel, AutoTokenizer, get_linear_schedule_with_warm
 from dodge.agreement import SCORED, cohen_kappa
 from dodge.distill import (
     MAIN,
+    PREDS,
     ROOT,
     class_weights,
+    corpus_rows,
     examples,
     format_pair,
     load_texts,
     macro_f1,
     preds_path,
+    shard_of,
 )
 
 RUNS = ROOT / "runs"
@@ -204,13 +209,24 @@ def train(args) -> None:
     print(f"best epoch {config['best_epoch']}; saved to {out}")
 
 
-def predict(args) -> None:
-    device, fp16 = device_and_fp16(args.device)
-    run = RUNS / args.name
+def load_run(args, device):
+    """Tokenizer, model and config of a trained run (runs/<name>, or --weights from another notebook)."""
+    run = Path(args.weights) if args.weights else RUNS / args.name
     config = json.loads((run / "config.json").read_text())
     tok = AutoTokenizer.from_pretrained(run)
     model = Student(config["model"]).to(device)
     model.load_state_dict(torch.load(run / "model.pt", map_location=device))
+    return tok, model, config
+
+
+def prediction(row: dict, lp: list[float], mp: list[float]) -> str:
+    return json.dumps({"id": row["id"], "label": SCORED[lp.index(max(lp))], "main": MAIN[mp.index(max(mp))],
+                       "label_probs": [round(p, 4) for p in lp], "main_yes": round(mp[1], 4)}) + "\n"
+
+
+def predict(args) -> None:
+    device, fp16 = device_and_fp16(args.device)
+    tok, model, config = load_run(args, device)
     texts = load_texts()
     for split in args.split:
         rows = examples(split, texts)
@@ -222,18 +238,39 @@ def predict(args) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("w") as f:
             for r, lp, mp in zip(rows, label_p, main_p):
-                f.write(json.dumps({"id": r["id"], "label": SCORED[lp.index(max(lp))],
-                                    "main": MAIN[mp.index(max(mp))],
-                                    "label_probs": [round(p, 4) for p in lp],
-                                    "main_yes": round(mp[1], 4)}) + "\n")
+                f.write(prediction(r, lp, mp))
         speed = len(rows) / secs
         print(f"{split}: {len(rows)} items in {secs:.1f}s ({speed:.1f}/s, ~{10_000 / speed / 60:.1f} min "
               f"per 10K on {torch.cuda.get_device_name() if device.type == 'cuda' else device}) -> {path}")
 
 
+def corpus(args) -> None:
+    """Score every answer in the corpus (or one shard of it, one shard per GPU). Appends in chunks and
+    skips ids already written, so a run that dies can be restarted where it stopped."""
+    device, fp16 = device_and_fp16(args.device)
+    tok, model, config = load_run(args, device)
+    rows = [r for r in corpus_rows() if shard_of(r["id"], args.shards) == args.shard]
+    path = PREDS / args.name / f"corpus-{args.shard}-of-{args.shards}.jsonl"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    done = {json.loads(line)["id"] for line in path.open()} if path.exists() else set()
+    todo = [r for r in rows if r["id"] not in done][:args.limit]
+    print(f"shard {args.shard}/{args.shards}: {len(rows)} answers, {len(done)} already scored, {len(todo)} to go "
+          f"on {torch.cuda.get_device_name(device) if device.type == 'cuda' else device}", flush=True)
+    t0, chunk = time.time(), 2000
+    for s in range(0, len(todo), chunk):
+        part = todo[s:s + chunk]
+        label_p, main_p = run_model(model, tok, encode(tok, part, config["max_len"]), args.batch_size, device, fp16)
+        with path.open("a") as f:
+            f.writelines(prediction(r, lp, mp) for r, lp, mp in zip(part, label_p, main_p))
+        n, secs = s + len(part), time.time() - t0
+        print(f"  shard {args.shard}: {n}/{len(todo)}  {n / secs:.1f}/s  ~{(len(todo) - n) / (n / secs) / 60:.0f} min left",
+              flush=True)
+    print(f"shard {args.shard} done -> {path}", flush=True)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["train", "predict"])
+    ap.add_argument("cmd", choices=["train", "predict", "corpus"])
     ap.add_argument("--name", required=True, help="run name: weights in runs/<name>, predictions in labels/student/<name>")
     ap.add_argument("--model", default="answerdotai/ModernBERT-base")
     ap.add_argument("--max-len", type=int, default=2048)
@@ -250,10 +287,15 @@ def main() -> None:
     ap.add_argument("--patience", type=int, default=0, help="stop after N epochs without val gain (0 = never)")
     ap.add_argument("--limit", type=int, help="train on the first N items only (smoke test)")
     ap.add_argument("--device", help="cuda / cpu (default: cuda if available)")
+    ap.add_argument("--weights", help="predict/corpus: folder with model.pt + config.json (default runs/<name>)")
+    ap.add_argument("--shard", type=int, default=0, help="corpus: which shard to score")
+    ap.add_argument("--shards", type=int, default=1, help="corpus: number of shards (one per GPU)")
     ap.add_argument("--split", nargs="+", default=["dev"], choices=["val", "dev", "test"])
     args = ap.parse_args()
     if args.cmd == "train":
         train(args)
+    elif args.cmd == "corpus":
+        corpus(args)
     else:
         predict(args)
 
