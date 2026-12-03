@@ -1,0 +1,85 @@
+{
+  "model": "answerdotai/ModernBERT-large",
+  "max_len": 2048,
+  "labels": [
+    "full",
+    "partial",
+    "deflect",
+    "dodge"
+  ],
+  "main": [
+    "no",
+    "yes"
+  ],
+  "n_train": 5392,
+  "n_val": 593,
+  "history": [
+    {
+      "label_kappa": 0.36809731805617096,
+      "label_macro_f1": 0.4603784513325663,
+      "label_acc": 0.6593591905564924,
+      "main_kappa": 0.45856808818617084,
+      "epoch": 1,
+      "train_loss": 1.3412,
+      "minutes": 26.6
+    },
+    {
+      "label_kappa": 0.46764534944060443,
+      "label_macro_f1": 0.5615053082402839,
+      "label_acc": 0.7082630691399663,
+      "main_kappa": 0.4068723649392907,
+      "epoch": 2,
+      "train_loss": 1.0515,
+      "minutes": 53.2
+    },
+    {
+      "label_kappa": 0.47267087167821314,
+      "label_macro_f1": 0.6132026209229194,
+      "label_acc": 0.7099494097807757,
+      "main_kappa": 0.4436639055420803,
+      "epoch": 3,
+      "train_loss": 0.7189,
+      "minutes": 79.9
+    },
+    {
+      "label_kappa": 0.5194995159321463,
+      "label_macro_f1": 0.6045036585101071,
+      "label_acc": 0.7403035413153457,
+      "main_kappa": 0.43553070740905864,
+      "epoch": 4,
+      "train_loss": 0.357,
+      "minutes": 106.5
+    },
+    {
+      "label_kappa": 0.5204709070000684,
+      "label_macro_f1": 0.6159783443565092,
+      "label_acc": 0.7403035413153457,
+      "main_kappa": 0.45957742763268356,
+      "epoch": 5,
+      "train_loss": 0.1127,
+      "minutes": 133.0
+    }
+  ],
+  "best_epoch": 5,
+  "args": {
+    "cmd": "train",
+    "name": "mbert-large-v2",
+    "model": "answerdotai/ModernBERT-large",
+    "max_len": 2048,
+    "epochs": 5,
+    "lr": 3e-05,
+    "batch_size": 4,
+    "accum": 4,
+    "main_weight": 0.5,
+    "seed": 0,
+    "min_kappa": 0.05,
+    "head_lr": 0.001,
+    "grad_checkpoint": true,
+    "patience": 2,
+    "limit": null,
+    "device": null,
+    "split": [
+      "dev"
+    ]
+  }
+}
