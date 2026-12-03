@@ -191,6 +191,11 @@ or spreading over more free models. The Batch API is **not** free in practice: j
   train loss was still 1.14. Dev: **label κ 0.21** [0.06, 0.35], **main κ 0.19** [-0.03, 0.42]. It
   answered "yes" on main for 144 of 150 items. Likely cause: at lr 2e-5 the two randomly initialised heads
   barely move. Next: same model with a separate head learning rate (1e-3) and lr 3e-5.
+  **Run 4** `mbert-large-v2` (3 Dec, Kaggle T4, 133 min): ModernBERT-large, lr 3e-5 with 1e-3 for the
+  heads, 5 epochs. The head learning rate fixed it: val κ 0.37 after epoch 1 (run 3: 0.00), then 0.47,
+  0.47, 0.52, 0.52. Dev: **label κ 0.42** [0.27, 0.55], **main κ 0.43** [0.16, 0.65], the best student
+  so far (run 2: 0.33 / 0.28; Gemini: 0.67 / 0.58). It caught both deflects in dev but none of the 4
+  dodges, and 41 of 46 errors are still full vs partial.
 - [ ] Compare with Gemini on gold dev (`python -m dodge.distill score --run <name>`), then once on test
   (`--final`), and compare time per 10K answers.
 - [ ] Score all 150K answers.
