@@ -1,4 +1,4 @@
-from dodge.export import slug, title
+from dodge.export import person, slug, title
 
 
 def test_title_keeps_small_words_and_acronyms():
@@ -10,3 +10,8 @@ def test_title_keeps_small_words_and_acronyms():
 
 def test_slug():
     assert slug("Personnel, Public Grievances and Pensions") == "personnel-public-grievances-and-pensions"
+
+
+def test_person_drops_honorifics():
+    assert person("SHRI RAJA RAM SINGH") == "Raja Ram Singh"
+    assert person("SMT. SUPRIYA SULE") == "Supriya Sule"

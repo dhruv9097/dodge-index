@@ -33,6 +33,7 @@ MIN_MP = 30  # questions; fewer and an MP's rate is mostly noise
 TOP = 10  # highest-scoring answers listed per ministry
 SMALL = {"and", "of", "for", "the", "in", "on"}
 UPPER = {"AYUSH", "MSME"}
+HONORIFIC = re.compile(r"^((SHRI|SHRIMATI|SMT|KUMARI|SUSHRI|DR|ADV|ADVOCATE|PROF|MR|MRS|MS)\.?\s+)+", re.IGNORECASE)
 
 
 def title(name: str) -> str:
@@ -47,6 +48,11 @@ def title(name: str) -> str:
         else:
             out.append(".".join(x[:1].upper() + x[1:].lower() for x in w.split(".")))  # J.C. -> J.C.
     return "".join(out)
+
+
+def person(raw: str) -> str:
+    """Display form of a raw asker name with no Wikipedia match: SHRI RAJA RAM SINGH -> Raja Ram Singh."""
+    return title(HONORIFIC.sub("", raw.strip()))
 
 
 def slug(name: str) -> str:
@@ -66,7 +72,7 @@ def interval(t: pl.DataFrame, key: str) -> dict:
 def members_table() -> pl.DataFrame:
     """(lok_no, raw name) -> display name, party, alliance."""
     a = pl.read_csv(DIR / "askers.csv").select("lok_no", "member", "wiki_name", "party", "alliance")
-    return a.with_columns(pl.coalesce("wiki_name", pl.col("member").map_elements(title, return_dtype=pl.String))
+    return a.with_columns(pl.coalesce("wiki_name", pl.col("member").map_elements(person, return_dtype=pl.String))
                           .alias("display"))
 
 
@@ -124,25 +130,30 @@ def main() -> None:
 
     # MPs: one row per asker per question; the same calibration draws, indexed by answer
     mt = members_table()
-    ex = (df.select("id", "lok_no", "members", "p_evasive", "p_main_no").with_row_index("i").explode("members")
+    # expected rate of each answer: the mean for its ministry and year, so an MP's rate can be read
+    # against the ministries and years they asked about (rates rose over time and differ by ministry)
+    df = df.with_columns(pl.col("p_main_no").mean().over("ministry_year").alias("expected"))
+    ex = (df.select("id", "lok_no", "members", "p_evasive", "p_main_no", "expected").with_row_index("i")
+          .explode("members")
           .join(mt, left_on=["lok_no", "members"], right_on=["lok_no", "member"], how="left", maintain_order="left")
-          .with_columns(pl.coalesce("display", pl.col("members").map_elements(title, return_dtype=pl.String))
+          .with_columns(pl.coalesce("display", pl.col("members").map_elements(person, return_dtype=pl.String))
                         .alias("display")))
     idx = ex["i"].to_numpy()
     mp_rates = {t: group_rates(ex, "display", t, sims[t][:, idx]) for t in sims}
     info = (ex.sort("lok_no").group_by("display").agg(
         pl.col("lok_no").unique().sort().alias("loks"), pl.col("party").drop_nulls().last(),
-        pl.col("alliance").drop_nulls().last()))
+        pl.col("alliance").drop_nulls().last(), pl.col("expected").mean()))
     mp = (mp_rates["main_no"].select("display", "n", "rate", "lo", "hi", "vs_overall")
           .join(mp_rates["evasive"].select("display", pl.col("rate").alias("evasive")), on="display")
           .join(info, on="display").filter(pl.col("n") >= MIN_MP).sort("rate", descending=True))
     mps = [{"name": r["display"], "n": r["n"], "loks": r["loks"], "party": r["party"], "alliance": r["alliance"],
             "main_no": round(r["rate"], 4), "lo": round(r["lo"], 4), "hi": round(r["hi"], 4),
-            "vs_overall": r["vs_overall"], "evasive": round(r["evasive"], 4)} for r in mp.iter_rows(named=True)]
+            "vs_overall": r["vs_overall"], "evasive": round(r["evasive"], 4), "expected": round(r["expected"], 4)}
+           for r in mp.iter_rows(named=True)]
 
     # answers: display names for the askers, no text
     names = dict(zip(zip(mt["lok_no"], mt["member"]), mt["display"]))
-    askers = [" ; ".join(names.get((lok, m), title(m)) for m in ms) for lok, ms in zip(df["lok_no"], df["members"])]
+    askers = [" ; ".join(names.get((lok, m), person(m)) for m in ms) for lok, ms in zip(df["lok_no"], df["members"])]
     out = df.select(
         "id", "date", "year", "lok_no", "ministry", pl.col("ministry_std").map_elements(slug, return_dtype=pl.String)
         .alias("slug"), "type", "subject", pl.Series("askers", askers).str.replace_all(" ; ", "; "), "asker",
