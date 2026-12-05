@@ -37,7 +37,14 @@ Budget: ₹0. Everything runs on free tiers.
   `dodge.ministries`: 70 raw names -> 57 current ones (8 renames/spellings, 5 mergers), as `ministry_std`
   in `qa.parquet`. Communications and IT (split in 2016) keeps its own name. Raw `ministry` is unchanged,
   since the student was trained on it.
-- [ ] Join MP party data.
+- [x] Join MP party data (`python -m dodge.parties fetch`, then `build`). Source: Wikipedia member lists
+  of the 16th-18th Lok Sabha (CC BY-SA), pinned to revisions from Feb 2019, Feb 2024 and May 2025, since the
+  live 18th list showed the Trinamool MPs under other party names in Dec 2026. Names matched within each
+  Lok Sabha (titles dropped; every word of the shorter name must match a word, close spelling or initial of
+  the other; joined words like VIJAYKUMAR only near-exactly). **1,398 of 1,458 askers matched, 95.4% of
+  259,689 question-asker pairs.** The 16 least-similar accepted matches were all checked by hand and are
+  right; unmatched are mostly nominated members, "-bhai" name forms and by-election winners. NDA defined
+  by party at the start of each term (`dodge.parties.NDA`); `data/parties/members.csv`, `askers.csv`.
 
 **What the first pass showed:**
 - 14.4% of answers contain at least one stock non-answer phrase. Starred and unstarred
@@ -244,6 +251,13 @@ or spreading over more free models. The Batch API is **not** free in practice: j
     I&B top (21-23%).
   - Check against independent labels: ministry rates vs Gemini's own labels on the distill sample (~100
     per ministry, so noisy): Pearson r 0.59 for evasion, 0.71 for main no (Spearman 0.82).
+- [x] Ruling vs opposition askers (`python -m dodge.politics` -> `results/rates_asker.csv`, `politics.csv`).
+  Questions asked only by opposition MPs (56,030) vs only by NDA MPs (65,135): main question not answered
+  16.5% vs 14.5%, evasive 5.9% vs 5.2%. With year, lengths, type and ministry controlled, the gap shrinks to
+  **+0.9 points for main no [0.25, 1.54]** and +0.25 for evasion [-0.09, 0.56] (not significant). Unchanged
+  without the parties that left the NDA mid-term. Gemini's own labels agree in direction (+3.0 raw, +1.9
+  controlled [-0.3, 3.7], n=5,221). So opposition questions are somewhat more likely to go unanswered,
+  partly because they go to different ministries; the remaining gap is small (~6% relative).
 - [x] Trends over time. **Main question not answered rises steadily: 13.8% in 2015 to 18.4% in 2025 and
   21.4% in 2026 (Jan-Apr);** 16th Lok Sabha 14.1%, 17th 15.0%, 18th 18.7%. Gemini's own labels show the same
   (+0.78 points/year [0.46, 1.07]; 22-23% in 2025-26), so it is not model drift. Evasion (deflect + dodge)
