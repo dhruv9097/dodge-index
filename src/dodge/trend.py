@@ -27,12 +27,15 @@ YEAR0 = 2015
 
 def frame() -> pl.DataFrame:
     meta = pl.read_parquet(OUT, columns=["id", "answer_word_count", "question_word_count"])
-    return answers().join(meta, on="id").with_columns(
+    return answers().join(meta, on="id", how="left", maintain_order="left").with_columns(  # keep corpus order
         pl.col("answer_word_count").log().alias("log_a"), pl.col("question_word_count").clip(1).log().alias("log_q"))
 
 
-def design(df: pl.DataFrame, controls: bool) -> tuple[np.ndarray, list[str]]:
+def design(df: pl.DataFrame, controls: bool, extra: tuple[str, ...] = ()) -> tuple[np.ndarray, list[str]]:
     cols, names = [np.ones(df.height), (df["year"] - YEAR0).to_numpy().astype(float)], ["const", "year"]
+    for c in extra:  # 0/1 or numeric columns of interest, reported next to the year slope
+        cols.append(df[c].to_numpy().astype(float))
+        names.append(c)
     if controls:
         cols += [df["log_a"].to_numpy(), df["log_q"].to_numpy(), (df["type"] == "STARRED").to_numpy().astype(float)]
         names += ["log_answer_words", "log_question_words", "starred"]
@@ -48,8 +51,8 @@ def wls(X: np.ndarray, y: np.ndarray, w: np.ndarray) -> np.ndarray:
 
 
 def fit(df: pl.DataFrame, y: str, w: str | None, clusters: str | None, controls: bool,
-        reps: int = 300, seed: int = 0) -> dict:
-    X, names = design(df, controls)
+        reps: int = 300, seed: int = 0, extra: tuple[str, ...] = ()) -> dict:
+    X, names = design(df, controls, extra)
     yv = df[y].to_numpy().astype(float)
     wv = df[w].to_numpy().astype(float) if w else np.ones(df.height)
     beta = wls(X, yv, wv)
@@ -64,7 +67,7 @@ def fit(df: pl.DataFrame, y: str, w: str | None, clusters: str | None, controls:
     boots = np.array(boots)
     out = {}
     for k, n in enumerate(names):
-        if n in ("year", "log_answer_words", "log_question_words", "starred"):
+        if n in ("year", "log_answer_words", "log_question_words", "starred", *extra):
             lo, hi = np.percentile(boots[:, k], [2.5, 97.5])
             out[n] = (beta[k], lo, hi)
     return out

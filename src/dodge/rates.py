@@ -66,7 +66,8 @@ def draws(reps: int, seed: int = 0) -> dict[str, np.ndarray]:
 
 
 def group_rates(df: pl.DataFrame, col: str, target: str, sims: np.ndarray, seed: int = 1) -> pl.DataFrame:
-    """Rate, 95% interval, difference from overall and rank interval for each value of `col`."""
+    """Rate, 95% interval, difference from overall and rank interval for each value of `col`.
+    `df` rows must be in the same order as the columns of `sims` (the corpus order, see answers())."""
     rng = np.random.default_rng(seed)
     keys, idx = np.unique(df[col].cast(pl.String).fill_null("?").to_numpy(), return_inverse=True)
     n = np.bincount(idx, minlength=len(keys))
