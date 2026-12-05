@@ -1,0 +1,3 @@
+type,n,rate,lo,hi,vs_overall,rank,rank_lo,rank_hi,rate_main_no,lo_main_no,hi_main_no,vs_overall_main_no,rank_main_no,rank_lo_main_no,rank_hi_main_no
+UNSTARRED,128548,0.0556,0.0404,0.0722,higher,1.0000,1.0000,1.0000,0.1562,0.1282,0.1854,higher,1.0000,1.0000,1.0000
+STARRED,10280,0.0346,0.0215,0.0486,lower,2.0000,2.0000,2.0000,0.1233,0.0978,0.1530,lower,2.0000,2.0000,2.0000
