@@ -248,8 +248,13 @@ or spreading over more free models. The Batch API is **not** free in practice: j
   21.4% in 2026 (Jan-Apr);** 16th Lok Sabha 14.1%, 17th 15.0%, 18th 18.7%. Gemini's own labels show the same
   (+0.78 points/year [0.46, 1.07]; 22-23% in 2025-26), so it is not model drift. Evasion (deflect + dodge)
   is flat, 4.8-5.7% a year, with 2026 at 6.5%. At the same time median answer length doubled (227 words
-  in 2015 to 476 in 2026): answers got longer and less often answered the core question. Possible
-  confound to check: whether longer answers are judged "main no" more often for reasons of length alone.
+  in 2015 to 476 in 2026): answers got longer and less often answered the core question.
+  - **Length is not the explanation** (`python -m dodge.trend`). Short answers skip the main question most
+    (19% in the shortest fifth vs 11% in the longest in 2015), and the rise happens inside every length
+    fifth (shortest: 18.8% to 30.4%). A linear probability model with log answer and question length,
+    type and ministry makes the slope larger, not smaller: student +0.70 points/year [0.52, 0.84] (CI by
+    session bootstrap), Gemini's own labels +1.10 [0.78, 1.41]. Longer questions do predict more "main no"
+    (+5.8 points per log unit), and questions grew from 97 to 135 words, but that is controlled for.
 - Evasiveness rate by ministry, question type, topic and session over time.
 - Ruling vs opposition MPs, with controls (logistic regression on ministry, type and topic).
 - Report uncertainty and limitations honestly.
