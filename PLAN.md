@@ -233,8 +233,23 @@ or spreading over more free models. The Batch API is **not** free in practice: j
     (40.5% of answers) but ranks 19th of 43 on evasion (5.4%); Jal Shakti (30.8% -> 4.3%) and AYUSH
     (31.8% -> 4.3%) are near the bottom. Their "State subject" lines are usually followed by an answer.
     The reverse also happens: Information and Broadcasting (7.1% phrases) is 5th (7.9%), Labour (8.2%) 8th.
-- [ ] Group rates with uncertainty (ministry, year, type): calibration bootstrap plus answer-level noise.
-- [ ] Trends over time (2015-2026), by Lok Sabha and session.
+- [x] Group rates with uncertainty (`python -m dodge.rates` -> `results/rates_*.csv`): 500 calibration
+  refits on resampled val items plus answer-level noise. Differences from the overall rate and ranks are
+  computed within each draw, where the shared calibration error cancels. Groups under 300 answers are
+  shown but not ranked.
+  - Ministries: Law and Justice is clearly 1st on evasion (11.4% [9.4, 13.8], rank 1 in every draw);
+    Home Affairs 2nd (9.1%, rank 2-4). 9 ministries are significantly above the overall rate and 15 below
+    (lowest: New and Renewable Energy 2.8%, Food Processing 3.0%, Atomic Energy 3.0%). The middle ~30
+    can't be told apart. Main question not answered: Law and Justice, Labour, Personnel, Home Affairs and
+    I&B top (21-23%).
+  - Check against independent labels: ministry rates vs Gemini's own labels on the distill sample (~100
+    per ministry, so noisy): Pearson r 0.59 for evasion, 0.71 for main no (Spearman 0.82).
+- [x] Trends over time. **Main question not answered rises steadily: 13.8% in 2015 to 18.4% in 2025 and
+  21.4% in 2026 (Jan-Apr);** 16th Lok Sabha 14.1%, 17th 15.0%, 18th 18.7%. Gemini's own labels show the same
+  (+0.78 points/year [0.46, 1.07]; 22-23% in 2025-26), so it is not model drift. Evasion (deflect + dodge)
+  is flat, 4.8-5.7% a year, with 2026 at 6.5%. At the same time median answer length doubled (227 words
+  in 2015 to 476 in 2026): answers got longer and less often answered the core question. Possible
+  confound to check: whether longer answers are judged "main no" more often for reasons of length alone.
 - Evasiveness rate by ministry, question type, topic and session over time.
 - Ruling vs opposition MPs, with controls (logistic regression on ministry, type and topic).
 - Report uncertainty and limitations honestly.
