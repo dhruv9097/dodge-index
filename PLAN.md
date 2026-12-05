@@ -215,6 +215,17 @@ or spreading over more free models. The Batch API is **not** free in practice: j
     and not report raw argmax rates. Comparisons between groups are less affected than levels.
 
 ### M4: Analysis
+- [x] Correct the student's bias first (`python -m dodge.calibrate fit`, then `apply`). Platt scaling of
+  P(evasive) and P(main no) against Gemini on the 593 held-out val items, population-weighted. Out-of-fold
+  on val: evasive 5.5% vs Gemini 5.6% (raw 2.1%), main no 15.5% vs 15.6% (raw 10.7%). Gold dev check against
+  the Claude reference: 3.7% vs 3.1% evasive, 13.5% vs 12.2% main no. **All 138,828 answers: 5.4% evasive
+  [3.8%, 7.2%], 15.4% main question not answered [12.8%, 18.1%]** (bootstrap over val, refitting each time).
+  Output: `labels/student/mbert-large-v2/scores.parquet` with calibrated probabilities, flags (threshold
+  set so the flagged share equals the calibrated rate) and the adjusted label. Per-answer flags are rough
+  (about 50% precision and recall against Gemini on val), so report rates, and show probabilities on the site.
+  - First look, before ministry names are cleaned up and without group CIs yet: Law and Justice 11.4%
+    evasive, Home Affairs 9.1%, Defence 7.0%; New and Renewable Energy 2.8%, Fisheries 3.1%. Unstarred 5.6%
+    vs starred 3.5%.
 - Evasiveness rate by ministry, question type, topic and session over time.
 - Ruling vs opposition MPs, with controls (logistic regression on ministry, type and topic).
 - Report uncertainty and limitations honestly.
