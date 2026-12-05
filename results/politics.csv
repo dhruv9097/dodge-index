@@ -1,0 +1,11 @@
+labels,target,controls,opposition_minus_nda_pp,lo,hi,n
+student,p_main_no,raw,1.687,0.958,2.361,121165
+student,p_main_no,controls,0.903,0.255,1.540,121165
+student,p_evasive,raw,0.712,0.386,0.988,121165
+student,p_evasive,controls,0.253,-0.090,0.562,121165
+"student, no mid-term leavers",p_main_no,raw,1.673,0.937,2.354,116978
+"student, no mid-term leavers",p_main_no,controls,0.879,0.244,1.532,116978
+"student, no mid-term leavers",p_evasive,raw,0.684,0.359,0.982,116978
+"student, no mid-term leavers",p_evasive,controls,0.246,-0.087,0.562,116978
+Gemini (distill sample),gemini_main_no,raw,2.998,1.029,5.073,5221
+Gemini (distill sample),gemini_main_no,controls,1.903,-0.060,4.051,5221
