@@ -33,7 +33,10 @@ Budget: ₹0. Everything runs on free tiers.
 - [x] Download the shards (787 MB), drop `full_text` and save `data/processed/qa.parquet`
   (208 MB, 150,808 rows, 148,783 with answer text).
 - [x] Regex baseline (`src/dodge/phrases.py`) and a first pass (`python -m dodge.explore`).
-- [ ] Normalise ministry names across renames (e.g. WATER RESOURCES... became JAL SHAKTI; stray double spaces).
+- [x] Normalise ministry names across renames (e.g. WATER RESOURCES... became JAL SHAKTI; stray double spaces).
+  `dodge.ministries`: 70 raw names -> 57 current ones (8 renames/spellings, 5 mergers), as `ministry_std`
+  in `qa.parquet`. Communications and IT (split in 2016) keeps its own name. Raw `ministry` is unchanged,
+  since the student was trained on it.
 - [ ] Join MP party data.
 
 **What the first pass showed:**
@@ -223,9 +226,15 @@ or spreading over more free models. The Batch API is **not** free in practice: j
   Output: `labels/student/mbert-large-v2/scores.parquet` with calibrated probabilities, flags (threshold
   set so the flagged share equals the calibrated rate) and the adjusted label. Per-answer flags are rough
   (about 50% precision and recall against Gemini on val), so report rates, and show probabilities on the site.
-  - First look, before ministry names are cleaned up and without group CIs yet: Law and Justice 11.4%
-    evasive, Home Affairs 9.1%, Defence 7.0%; New and Renewable Energy 2.8%, Fisheries 3.1%. Unstarred 5.6%
-    vs starred 3.5%.
+  - First look by `ministry_std` (43 with 1,000+ answers, no group CIs yet): Law and Justice 11.4% evasive,
+    Home Affairs 9.1%, Personnel 8.1%, Science and Technology 8.0%, Information and Broadcasting 7.9%; lowest
+    New and Renewable Energy 2.8%, Food Processing 3.0%, Fisheries 3.1%. Unstarred 5.6% vs starred 3.5%.
+  - **The model overturns the M0 phrase ranking.** Youth Affairs and Sports has the most stock phrases
+    (40.5% of answers) but ranks 19th of 43 on evasion (5.4%); Jal Shakti (30.8% -> 4.3%) and AYUSH
+    (31.8% -> 4.3%) are near the bottom. Their "State subject" lines are usually followed by an answer.
+    The reverse also happens: Information and Broadcasting (7.1% phrases) is 5th (7.9%), Labour (8.2%) 8th.
+- [ ] Group rates with uncertainty (ministry, year, type): calibration bootstrap plus answer-level noise.
+- [ ] Trends over time (2015-2026), by Lok Sabha and session.
 - Evasiveness rate by ministry, question type, topic and session over time.
 - Ruling vs opposition MPs, with controls (logistic regression on ministry, type and topic).
 - Report uncertainty and limitations honestly.
