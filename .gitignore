@@ -3,6 +3,7 @@ data/raw/
 data/processed/
 *.parquet
 !web/public/data/*.parquet
+!labels/student/*/scores.parquet
 .env
 .venv/
 __pycache__/
