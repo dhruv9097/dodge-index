@@ -274,9 +274,21 @@ or spreading over more free models. The Batch API is **not** free in practice: j
 - Report uncertainty and limitations honestly.
 
 ### M5: Web explorer
-- Ministry scorecards, MP view and full-text search.
-- Every score links to the original answer PDF on sansad.in.
-- A methodology page covering the codebook, agreement numbers and known failure cases.
+- [x] Data for the site (`python -m dodge.export` -> `web/public/data/`): summary, ministry and MP JSON
+  (0.4 MB) and `answers.parquet` (2.9 MB: every scored answer with probabilities and PDF link, no text;
+  with question and answer text it would be 116 MB, too big for git and the host). Ministry-year and MP
+  intervals use the same calibration draws as `dodge.rates`. MPs (30+ questions) are also shown against an
+  expected rate, the mean for the ministries and years they asked about, since rates rose over time.
+- [x] Site in `web/` (Next.js 16 static export, Tailwind, hand-built SVG charts; `pnpm build` -> `web/out/`):
+  home (headline rates, yearly trend, ministry rankings, stock phrases vs model, ruling vs opposition),
+  ministry table and 57 scorecard pages (rates, ranks, trend against all ministries, top-scoring answers),
+  MP lookup, answer explorer and a methodology page. Light and dark themes; checked at 390 px and 1280 px.
+- [x] Answer explorer: DuckDB-WASM loaded from jsDelivr at runtime (not bundled), querying the Parquet file in
+  the browser with bound parameters. Search by subject, MP or id; filter by ministry, year, type and asker
+  alliance; sort by either probability or date; shows the estimated rate for the current selection.
+- [x] Every answer links to its PDF on sansad.in. Search is over subjects and MP names, not full text.
+- [ ] Deploy on Vercel (root directory `web`).
+- [ ] Full-text search, if wanted: the text could live on Hugging Face with the labels (M6).
 
 ### M6: Ship
 - README with results, the labels published on Hugging Face (CC-BY), and a write-up post.
