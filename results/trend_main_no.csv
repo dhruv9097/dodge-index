@@ -1,0 +1,5 @@
+labels,controls,slope_pp_per_year,lo,hi,n
+"student, all answers",no controls,0.487,0.305,0.641,138828
+"student, all answers","with length, type, ministry",0.696,0.524,0.836,138828
+"Gemini, distill sample",no controls,0.738,0.434,1.072,6000
+"Gemini, distill sample","with length, type, ministry",1.096,0.781,1.412,6000
