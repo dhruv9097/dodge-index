@@ -1,7 +1,8 @@
 """Build the slim working dataset from the raw OpenSansad shards.
 
-Drops `full_text` (it repeats question + answer), cleans a few fields,
-and writes data/processed/qa.parquet.
+Drops `full_text` (it repeats question + answer), cleans a few fields, adds `ministry_std` (the
+ministry's current name across renames and mergers, see dodge.ministries), and writes
+data/processed/qa.parquet.
 
     python -m dodge.prepare
 """
@@ -9,6 +10,8 @@ and writes data/processed/qa.parquet.
 from pathlib import Path
 
 import polars as pl
+
+from dodge.ministries import standard
 
 ROOT = Path(__file__).resolve().parents[2]
 RAW = ROOT / "data" / "raw"
@@ -37,6 +40,7 @@ def build() -> pl.DataFrame:
             pl.col("question_word_count").cast(pl.Int32, strict=False),
         )
         .with_columns(
+            pl.col("ministry").map_elements(standard, return_dtype=pl.String).alias("ministry_std"),
             pl.col("date").dt.year().alias("year"),
             (pl.col("answer_text").is_not_null() & (pl.col("answer_text").str.len_chars() > 0))
             .alias("has_answer"),
