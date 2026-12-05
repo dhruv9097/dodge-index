@@ -202,9 +202,17 @@ or spreading over more free models. The Batch API is **not** free in practice: j
   **label κ 0.41** [0.23, 0.58], **main κ 0.50** [0.22, 0.73], against Gemini's 0.75 / 0.58. That's in line
   with dev (0.42 / 0.43). It caught 2 of 4 deflects and 0 of 2 dodges; 27 of 31 errors are full vs partial.
   So per-answer labels are rough. Use the probabilities and aggregate (ministry, year), not single verdicts.
-- [ ] Score all answers: the 138,828 in the sample population (answered, 10 to 2,000 words), with
+- [x] Score all answers: the 138,828 in the sample population (answered, 10 to 2,000 words), with
   `notebooks/m3_score_kaggle.ipynb`. One shard per GPU on Kaggle's T4 x2, reusing the trained weights from
-  the training notebook's output. Output: `labels/student/mbert-large-v2/corpus-*.jsonl`.
+  the training notebook's output. **Done 5 Dec**: all 138,828 in about 70 min, merged into
+  `labels/student/mbert-large-v2/corpus.jsonl.gz` (1.2 MB). The dev/test items in it match the earlier
+  predictions exactly (250 of 250 same label).
+  - **The student under-detects evasion.** On the 593 held-out val items, Gemini calls 5.6% evasive
+    (weighted to the population) and the student 1.9%. It is precise (14 of 16 of its evasive calls agree
+    with Gemini) but catches only 14 of 35. Main = no: 15.6% for Gemini vs 9.8% for the student. Over the
+    whole corpus it calls 2.1% evasive and 10.1% main = no, so raw rates are biased low, roughly 2.5x for
+    evasion. M4 has to correct for this (a threshold tuned on val, or a val-based correction of the rates)
+    and not report raw argmax rates. Comparisons between groups are less affected than levels.
 
 ### M4: Analysis
 - Evasiveness rate by ministry, question type, topic and session over time.
