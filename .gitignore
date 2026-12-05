@@ -13,3 +13,6 @@ node_modules/
 .DS_Store
 .omc/
 runs/
+
+# raw Wikipedia pages (re-fetch with python -m dodge.parties fetch; revisions are pinned)
+data/parties/wiki_*.json
