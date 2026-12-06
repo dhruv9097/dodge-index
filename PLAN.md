@@ -287,7 +287,7 @@ or spreading over more free models. The Batch API is **not** free in practice: j
   the browser with bound parameters. Search by subject, MP or id; filter by ministry, year, type and asker
   alliance; sort by either probability or date; shows the estimated rate for the current selection.
 - [x] Every answer links to its PDF on sansad.in. Search is over subjects and MP names, not full text.
-- [ ] Deploy on Vercel (root directory `web`).
+- [x] Deploy on Vercel (root directory `web`): https://dodge-index.vercel.app
 - [ ] Full-text search, if wanted: the text could live on Hugging Face with the labels (M6).
 
 ### M6: Ship
